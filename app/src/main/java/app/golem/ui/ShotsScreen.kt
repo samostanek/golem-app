@@ -179,6 +179,12 @@ fun LatestScreen(repo: ShotRepository, nav: Nav) {
     var refresh by remember { mutableIntStateOf(0) }
     val page = rememberLoad("latest", refresh) { loadShotPage(repo, repo.latestNumber(), refresh > 0) }
     val live = rememberLiveState()
+    // While the app is open during a session, Android allows starting the background watcher.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val sessionOpen = live.sessionOpen || live.shift?.isOpen == true
+    androidx.compose.runtime.LaunchedEffect(sessionOpen) {
+        if (sessionOpen) app.golem.notify.LiveWatchService.startIfWanted(context, app.golem.notify.Watcher.session(live).first)
+    }
     // A newly published shot replaces the one shown.
     val completed = live.events.lastOrNull { it.kind == "discharge_completed" }?.shot
     androidx.compose.runtime.LaunchedEffect(completed) {

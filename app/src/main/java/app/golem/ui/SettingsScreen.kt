@@ -55,6 +55,7 @@ fun SettingsScreen(onAddWidget: (() -> Unit)?, nav: Nav) {
                 leadingContent = { Icon(Icons.Filled.Terminal, null) },
                 modifier = Modifier.clickable(onClick = nav.sshSettings),
             )
+            NotificationSettings()
             SectionTitle("Offline cache")
             ListItem(
                 headlineContent = { Text("Cached shot data") },

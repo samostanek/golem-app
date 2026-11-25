@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -63,6 +65,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         RefreshWorker.schedulePeriodic(this)
+        app.golem.notify.Notifier.createChannels(this)
+        askForNotificationsOnce()
         val graph = AppGraph.get(this)
         coil.Coil.setImageLoader(graph.imageLoader)
         val repo = graph.shots
@@ -78,6 +82,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val notificationPermission =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+            // Now that notifications may be posted, start watching if a session is open.
+            if (granted) lifecycleScope.launch { app.golem.notify.Watcher.periodic(this@MainActivity) }
+        }
+
+    /** Notifications are on by default; Android 13+ needs the user's permission once. */
+    private fun askForNotificationsOnce() {
+        if (android.os.Build.VERSION.SDK_INT < 33 || app.golem.notify.Notifier.canPost(this)) return
+        val prefs = getSharedPreferences("app", MODE_PRIVATE)
+        if (prefs.getBoolean("asked_notifications", false)) return
+        prefs.edit().putBoolean("asked_notifications", true).apply()
+        notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -85,8 +104,11 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        /** golem://shot/N opens a shot (used by the widget). */
+        /** golem://shot/N opens a shot (used by the widget and notifications). */
         fun shotUri(n: Int): Uri = Uri.parse("golem://shot/$n")
+
+        /** golem://live opens the live monitor. */
+        fun liveUri(): Uri = Uri.parse("golem://live")
     }
 }
 
@@ -165,7 +187,7 @@ private fun AppNav(nav: NavHostController, repo: app.golem.data.ShotRepository, 
             NavHost(nav, startDestination = Routes.LATEST) {
                 composable(Routes.LATEST) { LatestScreen(repo, actions) }
                 composable(Routes.SETTINGS) { SettingsScreen(addWidget, actions) }
-                composable(Routes.LIVE) { LiveScreen(actions, actions.sshSettings) }
+                composable(Routes.LIVE, deepLinks = listOf(navDeepLink { uriPattern = "golem://live" })) { LiveScreen(actions, actions.sshSettings) }
                 composable(Routes.SSH) { SshSettingsScreen(actions) }
                 composable(Routes.SHOTS) { ShotsScreen(repo, actions) }
                 composable(

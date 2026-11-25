@@ -123,7 +123,8 @@ fun LiveCard(state: LiveState, onOpen: () -> Unit) {
             }
             if (running) {
                 val phase = progress?.phase ?: "running"
-                val elapsed = progress?.requestedAt?.let { Duration.between(it, now) }
+                // Hidden if the phone's clock is behind tG's (it would be negative).
+                val elapsed = progress?.requestedAt?.let { Duration.between(it, now) }?.takeIf { !it.isNegative }
                 Text(
                     phase + (elapsed?.let { " · ${it.toMinutes()}:${String.format(Locale.ROOT, "%02d", it.seconds % 60)}" } ?: ""),
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp),

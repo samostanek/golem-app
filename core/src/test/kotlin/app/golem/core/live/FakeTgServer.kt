@@ -33,6 +33,8 @@ class FakeTgServer {
 
     private val t0 = System.currentTimeMillis()
     private fun cycle() = ((System.currentTimeMillis() - t0) / 1000 / 8).toInt() // 8 s per phase
+    /** A new session every two discharges (~3 min), to try "session started" notifications. */
+    private fun session() = 4809 + cycle() / (2 * (PHASES.size + 4))
     private fun now() = Instant.now().toString()
     private var seq = 5000L
 
@@ -89,7 +91,7 @@ class FakeTgServer {
                 @@shift
                 {"number": 2012, "status": "open", "opened_at": "2026-11-25T13:36:40+00:00", "closed_at": null}
                 @@session
-                {"number": 4809, "status": "open", "opened_at": "2026-11-25T13:50:00+00:00", "setup_document": {"name": "Fake tG: PRPL 2026 energy confinement"}}
+                {"number": ${session()}, "status": "open", "opened_at": "2026-11-25T13:50:00+00:00", "setup_document": {"name": "Fake tG: PRPL 2026 energy confinement"}}
                 @@hold
                 @@process
                 ${if (p != null) "4242 /tG/Conductor/.venv/bin/python -m conductor --target production discharge run --mode real" else ""}
@@ -124,10 +126,16 @@ class FakeTgServer {
         private fun event(kind: String, details: String) = """{"sequence": ${seq++}, "timestamp": "${now()}", "kind": "$kind", "details": $details}""" + "\n"
 
         private fun events() {
-            write(event("session_opened", """{"number": 4809}"""))
+            var openedSession = session()
+            write(event("session_opened", """{"number": $openedSession}"""))
             var last = -1
             while (!stopped) {
                 val c = cycle()
+                if (session() != openedSession) {
+                    write(event("session_closed", """{"number": $openedSession}"""))
+                    openedSession = session()
+                    write(event("session_opened", """{"number": $openedSession}"""))
+                }
                 if (c != last) {
                     last = c
                     val shot = 60000 + c / (PHASES.size + 4)

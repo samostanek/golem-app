@@ -27,6 +27,13 @@ import app.golem.data.AppGraph
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        // Notifications (new shot, module errors, session) and starting the session watcher.
+        try {
+            app.golem.notify.Notifier.createChannels(applicationContext)
+            app.golem.notify.Watcher.periodic(applicationContext)
+        } catch (e: Exception) {
+            // never let notifications break the widget refresh
+        }
         val api = AppGraph.get(applicationContext).api
         val shot = try {
             api.latestShot()

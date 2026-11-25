@@ -203,8 +203,43 @@ data class ModuleContents(
     }
 }
 
+/** What counts as a module error, for notifications and badges. Chosen in the app's settings. */
+enum class ErrorRule(val title: String, val description: String) {
+    PHASE_FAILED("Conductor step failed", "A step in discharge.json failed or recorded an error."),
+    TRACEBACK("Analysis traceback", "The module's jup-nb_stderr.log contains a Python traceback."),
+    MISSING_OUTPUT("No analysis output", "The analysis folder has no results or signals (can be noisy)."),
+}
+
+/** One module that broke a rule. */
+data class ModuleError(val moduleId: String, val moduleName: String, val rule: ErrorRule, val detail: String)
+
 /** Rules that turn module output into errors, beyond Conductor's own step outcomes. */
 object ErrorRules {
+    /**
+     * Applies [rules] to [modules]. [stderr] holds each module's jup-nb_stderr.log (by module id,
+     * null if absent) and [contents] its listed analysis folder; both are only needed for the
+     * rules that use them.
+     */
+    fun check(
+        modules: List<ModuleInfo>,
+        rules: Set<ErrorRule>,
+        stderr: Map<String, String?> = emptyMap(),
+        contents: Map<String, ModuleContents> = emptyMap(),
+    ): List<ModuleError> = modules.flatMap { m ->
+        buildList {
+            if (ErrorRule.PHASE_FAILED in rules && m.status == ModuleStatus.FAILED) {
+                add(ModuleError(m.id, m.name, ErrorRule.PHASE_FAILED, m.errors.firstOrNull() ?: "failed"))
+            }
+            if (ErrorRule.TRACEBACK in rules && stderr[m.id]?.let(::hasTraceback) == true) {
+                add(ModuleError(m.id, m.name, ErrorRule.TRACEBACK, "Python traceback in jup-nb_stderr.log"))
+            }
+            val c = contents[m.id]
+            if (ErrorRule.MISSING_OUTPUT in rules && m.analysisDir != null && c != null && c.results.isEmpty() && c.signals.isEmpty()) {
+                add(ModuleError(m.id, m.name, ErrorRule.MISSING_OUTPUT, "no results or signals published"))
+            }
+        }
+    }
+
     private val EXCEPTION_LINE = Regex("(?m)^\\w*(Error|Exception)(:|$)")
 
     /** True if an analysis log (e.g. jup-nb_stderr.log) contains a Python traceback. */

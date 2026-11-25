@@ -131,6 +131,20 @@ class GolemApi(
         ModuleContents.group(dir, entries, results, values, module)
     }
 
+    /** Module errors of shot [n] under [rules]; reads only what the chosen rules need. */
+    suspend fun moduleErrors(n: Int, rules: Set<ErrorRule>): List<ModuleError> = coroutineScope {
+        if (rules.isEmpty()) return@coroutineScope emptyList()
+        val modules = modules(n, manifest(n))
+        val withDir = modules.filter { it.analysisDir != null }
+        val stderr = if (ErrorRule.TRACEBACK in rules) {
+            withDir.map { m -> async { m.id to text(m.analysisDir + "jup-nb_stderr.log") } }.awaitAll().toMap()
+        } else emptyMap()
+        val contents = if (ErrorRule.MISSING_OUTPUT in rules) {
+            withDir.map { m -> async { m.id to moduleContents(m) } }.awaitAll().toMap()
+        } else emptyMap()
+        ErrorRules.check(modules, rules, stderr, contents)
+    }
+
     /** The light summary shown in the shot list. Null if the shot doesn't exist. */
     suspend fun row(n: Int): ShotRow? = coroutineScope {
         val date = async { text("$n/shot_date") }

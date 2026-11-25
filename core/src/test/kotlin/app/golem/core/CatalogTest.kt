@@ -173,6 +173,28 @@ class CatalogTest {
         assertEquals(listOf(dir + "Results/ne_lav.csv"), c.signals.map { it.path })
     }
 
+    @Test fun errorRulesOnShot55090() = runBlocking {
+        val files = mapOf(
+            "55090/conductor/discharge.json" to fixture("discharge-55090.json"),
+            "55090/Diagnostics/" to fixture("listing-diagnostics.html"),
+            "55090/Diagnostics/FastCameras/jup-nb_stderr.log" to fixture("fastcameras-stderr.log"),
+            "55090/Diagnostics/BasicDiagnostics/jup-nb_stderr.log" to "[NbConvertApp] Writing 1 bytes\n",
+        )
+        val api = GolemApi(fetch = { path, _ -> files[path]?.let { Resp(it) } })
+
+        val failed = api.moduleErrors(55090, setOf(ErrorRule.PHASE_FAILED))
+        assertEquals(
+            setOf("diagnostics.fast_cameras", "diagnostics.basic_diagnostics_training_courses"),
+            failed.map { it.moduleId }.toSet(),
+        )
+        assertTrue(failed.first { it.moduleId == "diagnostics.fast_cameras" }.detail.contains("fetch_videos failed"))
+
+        val tb = api.moduleErrors(55090, setOf(ErrorRule.TRACEBACK))
+        assertEquals(listOf("diagnostics.fast_cameras"), tb.map { it.moduleId })
+
+        assertTrue(api.moduleErrors(55090, emptySet()).isEmpty())
+    }
+
     @Test fun tracebackRule() {
         assertTrue(ErrorRules.hasTraceback(fixture("fastcameras-stderr.log")))
         assertFalse(ErrorRules.hasTraceback("[NbConvertApp] Converting notebook x.ipynb to html\n[NbConvertApp] Writing 1234 bytes"))

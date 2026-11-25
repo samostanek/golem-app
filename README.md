@@ -11,7 +11,7 @@ Personal sideload build. The work is done in milestones:
 | M1 browse | ✅ | Latest dashboard, shot list, shot page, generic module pages, folder browser, text viewer, widget |
 | M2 data | ✅ | Interactive plots (pinch-zoom/pan, denser rows on zoom, cursor readout, overlays, column picker), viewers for images/HTML/notebooks/PDF, offline cache with size display and clearing, favourites, custom handlers for basic diagnostics, plasma detection and interferometry |
 | M3 live | ✅ | Live monitor over SSH (status, discharge phase, event log, chamber charts, background operations, remote queue) with a fixed read-only command allowlist, jump host, host-key trust on first use, encrypted password; public `/live` fallback; Conductor log on shot and module pages |
-| M4 background | — | Session/new-shot/module-error notifications, foreground watcher while a session is open |
+| M4 background | ✅ | Notifications for session started, every new shot and module errors (each switchable; error rules chosen in Settings); 15-minute background check; foreground watcher while a shift/session is open |
 
 ## Layout
 
@@ -81,6 +81,27 @@ signals, logs and files, without an app update.
   are read in one range at full resolution. See `CsvSource`.
 - The server's certificate chains to *HARICA TLS RSA Root CA 2021*, which older Android releases
   don't trust. The app bundles that root (`res/raw`) for `golem.fjfi.cvut.cz` only.
+
+## Notifications
+
+Three channels: **Session started**, **New shots**, **Module errors**. Each can be switched off in Settings. A shot counts
+as having module errors under the rules you pick there (`ErrorRule`):
+- a Conductor step failed (on by default);
+- a Python traceback appears in `jup-nb_stderr.log`;
+- the analysis folder has no results or signals. This rule can be noisy.
+
+Errors are checked about 3 minutes after the shot is published, once its analyses have usually finished.
+
+Two things feed the notifications:
+- `RefreshWorker` runs every 15 minutes. It refreshes the widget and then runs `Watcher.periodic`, which checks the
+  latest shot number and the public shift page.
+- `LiveWatchService` is a foreground service with an ongoing "Watching GOLEM" notification. It runs while a shift or
+  session is open, follows the live state (SSH or the public page), notifies as soon as something happens, and stops
+  10 minutes after nothing is open.
+
+Android only lets the 15-minute job start that service when the app is exempt from battery optimisation; Settings
+offers this. Opening the app during a session also starts it. `WatchPrefs` remembers what was already announced, so
+the service and the job never notify the same thing twice.
 
 ## Build & install
 

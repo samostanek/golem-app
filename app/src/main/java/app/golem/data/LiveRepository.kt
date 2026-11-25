@@ -180,7 +180,8 @@ class LiveRepository(
         }
     }
 
-    private suspend fun fetchPublic(): PublicLive? = withContext(Dispatchers.IO) {
+    /** The public shift page, parsed (null if unavailable). */
+    suspend fun fetchPublic(): PublicLive? = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(PUBLIC_LIVE).header("Cache-Control", "no-cache").build()
         http.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string()?.let(PublicLive::parse) else null }
     }
