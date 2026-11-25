@@ -10,7 +10,7 @@ Personal sideload build. The work is done in milestones:
 |---|---|---|
 | M1 browse | ✅ | Latest dashboard, shot list, shot page, generic module pages, folder browser, text viewer, widget |
 | M2 data | ✅ | Interactive plots (pinch-zoom/pan, denser rows on zoom, cursor readout, overlays, column picker), viewers for images/HTML/notebooks/PDF, offline cache with size display and clearing, favourites, custom handlers for basic diagnostics, plasma detection and interferometry |
-| M3 live | — | SSH live monitor of the running shift/session (fixed read-only command allowlist), public `/live` fallback, Conductor log on shot pages |
+| M3 live | ✅ | Live monitor over SSH (status, discharge phase, event log, chamber charts, background operations, remote queue) with a fixed read-only command allowlist, jump host, host-key trust on first use, encrypted password; public `/live` fallback; Conductor log on shot and module pages |
 | M4 background | — | Session/new-shot/module-error notifications, foreground watcher while a session is open |
 
 ## Layout
@@ -27,7 +27,26 @@ Personal sideload build. The work is done in milestones:
   - `data/`: OkHttp with a disk cache, and in-memory caches.
   - `plot/`: plot rendering.
   - `widget/`: Glance widget plus its WorkManager refresh.
+- `core/live/`: the SSH client (JSch), the read-only command allowlist (`ReadOnlyCommands`) and parsers for tG's live files and the public shift page.
 - `docs/CONDUCTOR-STATUS-READONLY.md`: read-only commands for observing Conductor on tG (basis for M3).
+
+## Live monitor and SSH
+
+The app talks to tG only through `ReadOnlyCommands`: five fixed commands that read files, list processes and
+locks, or run a read-only SELECT. `SshConnection` accepts nothing else (the command type has a private
+constructor), and a unit test rejects redirections, `rm`, `flock`, `tmux attach/send-keys`, `Cn`, SQL writes and
+the queue's e-mail/IP columns. Settings → Live monitor lists every command verbatim.
+
+Host keys are trusted on first use after you compare the fingerprint; a changed key is refused. Passwords are
+encrypted with an Android Keystore key. Without SSH, the live card and monitor read the public shift page
+(`/shifts/0/`): shift status, chamber pressure and the event log.
+
+To try the monitor without GOLEM, run a fake tG on this computer and point the emulator at `10.0.2.2:2222`
+(credentials in `FakeTgServer.kt`; they only work for the fake):
+
+```bash
+FAKE_TG=1 ./gradlew :core:test --tests '*FakeTgServer*' -i
+```
 
 ## How modules are discovered (no per-module code needed)
 

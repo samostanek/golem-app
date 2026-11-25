@@ -38,6 +38,9 @@ class AppGraph private constructor(context: Context) {
 
     val api = GolemApi(fetch = ::fetch)
     val favourites = Favourites(context)
+    val sshSettings = SshSettings(context)
+    private val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+    val live = LiveRepository(appScope, sshSettings, http)
     private val downloads = File(context.cacheDir, "downloads")
 
     /** Images go through the same client: shared disk cache and HARICA trust. */

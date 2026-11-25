@@ -1,0 +1,171 @@
+package app.golem.core.live
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LiveTest {
+    private fun fixture(name: String) = javaClass.getResource("/fixtures/$name")!!.readText()
+
+    /** Shaped like docs/CONDUCTOR-STATUS-READONLY.md describes the live files. */
+    private val statusOutput = """
+        @@shift
+        {"number": 2012, "status": "open", "opened_at": "2026-11-25T13:36:40.1+00:00", "closed_at": null, "last_event_sequence": 4500}
+        @@session
+        {"number": 4809, "status": "open", "opened_at": "2026-11-25T13:50:00+00:00", "shift_number": 2012, "setup": "training_courses.x", "setup_document": {"name": "PRPL 2026"}}
+        @@hold
+
+        @@process
+        12345 /tG/Conductor/.venv/bin/python -m conductor --target production discharge run --mode real --comment Repeat
+        @@locks
+        python 12345 WRITE /tG/data/production/state/session-lifecycle.lock
+        @@workflow
+        WORKFLOW: NUMBERING
+        WORKFLOW: PREPARING
+        WORKFLOW: ARMING
+        @@end
+    """.trimIndent()
+
+    @Test fun statusSnapshot() {
+        val s = LiveParsers.status(statusOutput)
+        assertEquals(2012, s.shift!!.number)
+        assertTrue(s.shift!!.isOpen)
+        assertEquals(4809, s.session!!.number)
+        assertEquals("PRPL 2026", s.session!!.setup)
+        assertTrue(s.session!!.isOpen)
+        assertNull(s.hold)
+        assertTrue(s.dischargeProcess!!.contains("discharge run"))
+        assertEquals(1, s.locks.size)
+        assertEquals("ARMING", s.phase)
+    }
+
+    @Test fun indentedMarkersAreAccepted() {
+        val s = LiveParsers.status(statusOutput.lines().joinToString("\n") { "    $it" })
+        assertEquals(4809, s.session!!.number)
+        assertEquals("ARMING", s.phase)
+    }
+
+    @Test fun noSessionNoShift() {
+        val s = LiveParsers.status("@@shift\n@@session\n@@hold\nmaintenance\n@@process\n@@locks\n@@workflow\n@@end\n")
+        assertNull(s.shift)
+        assertNull(s.session)
+        assertEquals("maintenance", s.hold)
+        assertNull(s.dischargeProcess)
+        assertNull(s.phase)
+    }
+
+    @Test fun operationsSnapshot() {
+        val ops = LiveParsers.operations(
+            """
+            @@processes
+            111 /tG/Conductor/.venv/bin/python -m modules.infrastructure.chamber.collector
+            @@tmux
+            pumpdown: 1 windows (created Wed Nov 25 13:00:00 2026)
+            @@log:pumpdown
+            WORKFLOW: Pumping 120 s: chamber 0.02 Pa; backing 6 Pa.
+            @@log:baking
+
+            @@log:glow
+
+            @@queue_control
+            pause
+            @@queue_log
+            Remote queue: paused.
+            @@queue_requests
+            v77|0||||Student A|first shot | with pipe
+            @@end
+            """.trimIndent(),
+        )
+        assertEquals(1, ops.processes.size)
+        assertEquals(setOf("pumpdown"), ops.logs.keys)
+        assertEquals("pause", ops.queueControl)
+        val q = ops.queueRequests.single()
+        assertEquals("waiting", q.statusLabel)
+        assertEquals("Student A", q.identification)
+        assertEquals("first shot | with pipe", q.comment)
+    }
+
+    @Test fun eventsAndProgress() {
+        val events = LiveParsers.events(
+            """
+            {"sequence": 10, "timestamp": "2026-11-25T15:50:02+00:00", "kind": "discharge_requested", "details": {"mode": "real"}}
+            {"sequence": 11, "timestamp": "2026-11-25T15:50:12+00:00", "kind": "shot_number_allocated", "details": {"shot_number": 55091}}
+            not json
+            {"sequence": 12, "timestamp": "2026-11-25T15:50:20+00:00", "kind": "announcement_played", "details": {"id": "discharge.charging"}}
+            """.trimIndent(),
+        )
+        assertEquals(3, events.size)
+        assertEquals(55091, events[1].shot)
+        val p = LiveParsers.progress(LiveParsers.status(statusOutput), events)!!
+        assertEquals(55091, p.shot)
+        assertEquals("ARMING", p.phase)
+
+        val done = events + LiveParsers.event(
+            """{"sequence": 20, "timestamp": "2026-11-25T15:54:01+00:00", "kind": "discharge_completed", "details": {"number": 55091, "outcome": "completed"}}""",
+        )!!
+        assertNull(LiveParsers.progress(LiveParsers.status("@@process\n@@end"), done))
+    }
+
+    @Test fun eventModule() {
+        val e = LiveParsers.event("""{"sequence": 1, "timestamp": "2026-11-25T15:50:02+00:00", "kind": "module_finished", "details": {"role": "diagnostics.fast_cameras.pc", "status": "failed"}}""")!!
+        assertEquals("diagnostics.fast_cameras", e.module)
+        assertTrue(e.isError)
+    }
+
+    @Test fun chamberSample() {
+        val s = LiveParsers.sample(
+            """{"collected_at": "2026-11-25T17:01:09+00:00", "channels": [
+                {"role": "chamber_pressure", "value": 0.0119, "unit": "Pa", "validity": "valid"},
+                {"role": "chamber_temperature", "value": 33.1, "unit": "°C", "validity": "stale"}]}""",
+        )!!
+        assertEquals(2, s.channels.size)
+        assertEquals(0.0119, s.channels[0].value!!, 1e-9)
+        assertEquals("stale", s.channels[1].validity)
+    }
+
+    @Test fun publicLivePage() {
+        val p = PublicLive.parse(fixture("public-live.html"))!!
+        assertEquals(2012, p.shiftNumber)
+        assertTrue(p.shift.isOpen)
+        assertEquals("2026-11-25T13:36:40Z", p.shift.openedAt.toString())
+        assertTrue("samples: ${p.samples.size}", p.samples.size >= 10)
+        val last = p.samples.last()
+        assertEquals(listOf("Chamber pressure", "Backing-line pressure", "Chamber temperature"), last.channels.map { it.name })
+        assertEquals("Pa", last.channels[0].unit)
+        assertEquals("valid", last.channels[0].validity)
+        assertTrue(p.events.size > 100)
+        val completed = p.events.first { it.kind == "discharge_completed" }
+        assertNotNull(completed.shot)
+        assertEquals("completed", completed.detail("outcome"))
+        assertTrue(p.events.zipWithNext().all { (a, b) -> (a.sequence ?: 0) <= (b.sequence ?: 0) })
+    }
+
+    @Test fun publicParserRejectsOtherPages() {
+        assertNull(PublicLive.parse("<html><title>Index of /shotdir</title></html>"))
+    }
+
+    /** The allowlist must stay read-only: no writes, no actuation, no operator input. */
+    @Test fun commandsAreReadOnly() {
+        val forbidden = listOf(
+            Regex("""(^|[^2])>"""), Regex("""\brm\b"""), Regex("""\btouch\b"""), Regex("""\bflock\b"""), Regex("""\bkill"""),
+            Regex("""\bsudo\b"""), Regex("""\btee\b"""), Regex("""\bmv\b"""), Regex("""\bcp\b"""), Regex("""\bchmod\b"""),
+            Regex("""tmux (attach|send-keys|kill)"""), Regex("""\bCn\b"""), Regex("""RemoteQueue"""), Regex("""Dirigent"""),
+            Regex("""\bsystemctl\b"""), Regex("""(?i)\b(insert|update|delete|drop|alter)\b"""), Regex("""\bemail\b"""), Regex("""\bip\b"""),
+        )
+        val all = ReadOnlyCommands.all.filter { "<shift>" !in it.command } + ReadOnlyCommands.shiftEvents(2012)
+        for (cmd in all) {
+            val text = cmd.command.replace("2>/dev/null", "")
+            for (f in forbidden) assertFalse("${cmd.id} matches ${f.pattern}", f.containsMatchIn(text))
+        }
+        assertTrue(ReadOnlyCommands.EVENTS.streaming && ReadOnlyCommands.SAMPLES.streaming)
+        assertFalse(ReadOnlyCommands.STATUS.streaming)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun shiftNumberIsValidated() {
+        ReadOnlyCommands.shiftEvents(-1)
+    }
+}

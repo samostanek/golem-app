@@ -178,6 +178,13 @@ fun JumpDialog(onDismiss: () -> Unit, onGo: (Int) -> Unit) {
 fun LatestScreen(repo: ShotRepository, nav: Nav) {
     var refresh by remember { mutableIntStateOf(0) }
     val page = rememberLoad("latest", refresh) { loadShotPage(repo, repo.latestNumber(), refresh > 0) }
+    val live = rememberLiveState()
+    // A newly published shot replaces the one shown.
+    val completed = live.events.lastOrNull { it.kind == "discharge_completed" }?.shot
+    androidx.compose.runtime.LaunchedEffect(completed) {
+        val shown = (page as? Load.Ok)?.value?.shot?.number
+        if (completed != null && shown != null && completed > shown) refresh++
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -190,7 +197,7 @@ fun LatestScreen(repo: ShotRepository, nav: Nav) {
     ) { padding ->
         PullToRefreshBox(isRefreshing = false, onRefresh = { refresh++ }, modifier = Modifier.padding(padding).clipToBounds()) {
             FullScreenLoaded(page, onRetry = { refresh++ }) {
-                ShotContent((page as Load.Ok).value, repo, nav)
+                ShotContent((page as Load.Ok).value, repo, nav, header = { item(key = "live") { LiveCard(live, nav.live) } })
             }
         }
     }

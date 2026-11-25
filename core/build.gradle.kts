@@ -17,7 +17,11 @@ kotlin {
 dependencies {
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    // SSH client (maintained JSch fork); runs on the JVM and on Android.
+    implementation("com.github.mwiede:jsch:0.2.20")
     testImplementation("junit:junit:4.13.2")
+    // In-process SSH server for testing the client, including the jump-host path.
+    testImplementation("org.apache.sshd:sshd-core:2.14.0")
 }
 
 tasks.test {

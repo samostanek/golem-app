@@ -12,6 +12,8 @@ class Nav(
     val folder: (path: String) -> Unit,
     /** Interactive plot of one or more CSV files (paths below shotdir/). */
     val plot: (paths: List<String>) -> Unit,
+    val live: () -> Unit,
+    val sshSettings: () -> Unit,
     /** Opens a file with the best in-app viewer, or the browser. */
     val file: (RemoteFile) -> Unit,
 )

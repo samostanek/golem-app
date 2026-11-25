@@ -7,11 +7,12 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.store by preferencesDataStore("golem")
+/** The app's one preferences file (favourites, SSH settings). */
+internal val Context.golemStore by preferencesDataStore("golem")
 
 /** Starred shot numbers, kept on the phone. */
 class Favourites(context: Context) {
-    private val store = context.applicationContext.store
+    private val store = context.applicationContext.golemStore
     private val key = stringSetPreferencesKey("favourite_shots")
 
     val shots: Flow<Set<Int>> = store.data.map { p -> p[key].orEmpty().mapNotNull(String::toIntOrNull).toSet() }

@@ -10,6 +10,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.runtime.collectAsState
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -33,7 +35,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onAddWidget: (() -> Unit)?) {
+fun SettingsScreen(onAddWidget: (() -> Unit)?, nav: Nav) {
     val context = LocalContext.current
     val graph = remember { AppGraph.get(context) }
     val scope = rememberCoroutineScope()
@@ -41,6 +43,18 @@ fun SettingsScreen(onAddWidget: (() -> Unit)?) {
     val used = rememberLoad("cache", refresh) { withContext(Dispatchers.IO) { graph.cacheBytes() } }
     Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())) {
+            SectionTitle("Live monitor")
+            val form by remember { graph.sshSettings.form }.collectAsState(initial = null)
+            ListItem(
+                headlineContent = { Text("SSH to tG") },
+                supportingContent = {
+                    Text(
+                        form?.let { f -> if (f.toConfig() != null) "${f.user}@${f.host}" + (if (f.useJump) " via ${f.jumpHost}" else "") else "Not set up: the live monitor uses the public shift page" } ?: "…",
+                    )
+                },
+                leadingContent = { Icon(Icons.Filled.Terminal, null) },
+                modifier = Modifier.clickable(onClick = nav.sshSettings),
+            )
             SectionTitle("Offline cache")
             ListItem(
                 headlineContent = { Text("Cached shot data") },

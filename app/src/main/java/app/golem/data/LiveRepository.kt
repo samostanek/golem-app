@@ -1,0 +1,217 @@
+package app.golem.data
+
+import app.golem.core.live.ChamberSample
+import app.golem.core.live.DischargeProgress
+import app.golem.core.live.LiveParsers
+import app.golem.core.live.LiveStatus
+import app.golem.core.live.Operations
+import app.golem.core.live.PublicLive
+import app.golem.core.live.ReadOnlyCommands
+import app.golem.core.live.ShiftEvent
+import app.golem.core.live.ShiftInfo
+import app.golem.core.live.SshAuthException
+import app.golem.core.live.SshConnection
+import app.golem.core.live.UntrustedHostKeyException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.time.Instant
+
+enum class LiveSource { SSH, PUBLIC, NONE }
+
+/** Everything the live monitor shows. */
+data class LiveState(
+    val source: LiveSource = LiveSource.NONE,
+    val connecting: Boolean = false,
+    /** Why SSH isn't used right now (not configured, unreachable, untrusted key…). */
+    val sshProblem: String? = null,
+    val status: LiveStatus? = null,
+    /** Shift info when only the public page is available. */
+    val publicShift: ShiftInfo? = null,
+    val events: List<ShiftEvent> = emptyList(),
+    val samples: List<ChamberSample> = emptyList(),
+    val operations: Operations? = null,
+    val updatedAt: Instant? = null,
+) {
+    val shift: ShiftInfo? get() = status?.shift ?: publicShift
+    val progress: DischargeProgress? get() = LiveParsers.progress(status, events)
+
+    /** Session open according to the status file, or to the last session event of the shift. */
+    val sessionOpen: Boolean
+        get() = status?.session?.isOpen ?: events.lastOrNull { it.kind == "session_opened" || it.kind == "session_closed" }?.kind.let { it == "session_opened" }
+}
+
+/**
+ * Keeps [state] up to date while anyone holds it (see [acquire]). Uses SSH to tG when it's
+ * configured and reachable, otherwise the public shift page.
+ */
+class LiveRepository(
+    private val scope: CoroutineScope,
+    private val settings: SshSettings,
+    private val http: OkHttpClient,
+) {
+    private val _state = MutableStateFlow(LiveState())
+    val state: StateFlow<LiveState> = _state.asStateFlow()
+
+    private var holders = 0
+    private var job: Job? = null
+    private val lock = Any()
+
+    /** Starts watching; call [release] when done. Reference-counted. */
+    fun acquire() = synchronized(lock) {
+        holders++
+        if (job?.isActive != true) job = scope.launch { run() }
+    }
+
+    fun release() = synchronized(lock) {
+        holders = (holders - 1).coerceAtLeast(0)
+        if (holders == 0) {
+            job?.cancel()
+            job = null
+            connection?.close()
+            connection = null
+        }
+    }
+
+    /** Re-reads settings and reconnects (after the user saved SSH settings). */
+    fun restart() = synchronized(lock) {
+        if (holders > 0) {
+            job?.cancel()
+            connection?.close()
+            connection = null
+            job = scope.launch { run() }
+        }
+    }
+
+    @Volatile private var connection: SshConnection? = null
+    private val connectionMutex = Mutex()
+
+    private suspend fun run() {
+        var backoff = 5_000L
+        while (scope.isActive) {
+            val config = settings.current().toConfig()
+            if (config == null) {
+                _state.update { it.copy(sshProblem = "SSH isn't set up (Settings → Live monitor).") }
+                publicLoop(untilMillis = Long.MAX_VALUE)
+                continue
+            }
+            _state.update { it.copy(connecting = true) }
+            val problem = try {
+                val c = SshConnection(config, settings.trustedSnapshot())
+                c.connect()
+                connection = c
+                backoff = 5_000L
+                _state.update { it.copy(source = LiveSource.SSH, connecting = false, sshProblem = null) }
+                sshLoop(c)
+                "Connection to tG lost."
+            } catch (e: UntrustedHostKeyException) {
+                "Host key of ${e.hostPort} isn't trusted yet. Open Settings → Live monitor → Test connection."
+            } catch (e: SshAuthException) {
+                e.message
+            } catch (e: IOException) {
+                "tG unreachable: ${e.message}"
+            } finally {
+                connection?.close()
+                connection = null
+            }
+            _state.update { it.copy(connecting = false, sshProblem = problem) }
+            // Fall back to the public page for a while, then try SSH again.
+            publicLoop(untilMillis = System.currentTimeMillis() + backoff)
+            backoff = (backoff * 2).coerceAtMost(120_000L)
+        }
+    }
+
+    private suspend fun sshLoop(c: SshConnection) = coroutineScope {
+        _state.update { it.copy(events = emptyList(), samples = emptyList()) }
+        launch {
+            c.stream(ReadOnlyCommands.EVENTS).collect { line ->
+                LiveParsers.event(line)?.let { e -> _state.update { it.copy(events = (it.events + e).takeLast(MAX_EVENTS)) } }
+            }
+            throw IOException("event stream ended")
+        }
+        launch {
+            c.stream(ReadOnlyCommands.SAMPLES).collect { line ->
+                LiveParsers.sample(line)?.let { s -> _state.update { it.copy(samples = (it.samples + s).takeLast(MAX_SAMPLES)) } }
+            }
+        }
+        launch {
+            while (isActive) {
+                val ops = LiveParsers.operations(c.exec(ReadOnlyCommands.OPERATIONS))
+                _state.update { it.copy(operations = ops) }
+                delay(30_000)
+            }
+        }
+        while (isActive) {
+            val status = LiveParsers.status(c.exec(ReadOnlyCommands.STATUS))
+            _state.update { it.copy(status = status, updatedAt = Instant.now()) }
+            delay(5_000)
+            if (!c.isConnected) throw IOException("disconnected")
+        }
+    }
+
+    private suspend fun publicLoop(untilMillis: Long) {
+        while (scope.isActive && System.currentTimeMillis() < untilMillis) {
+            try {
+                val page = fetchPublic()
+                if (page != null) _state.update {
+                    it.copy(
+                        source = LiveSource.PUBLIC, status = null, operations = null, publicShift = page.shift,
+                        events = page.events.takeLast(MAX_EVENTS), samples = page.samples, updatedAt = Instant.now(),
+                    )
+                }
+            } catch (e: IOException) {
+                _state.update { it.copy(source = LiveSource.NONE) }
+            }
+            delay(10_000)
+        }
+    }
+
+    private suspend fun fetchPublic(): PublicLive? = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(PUBLIC_LIVE).header("Cache-Control", "no-cache").build()
+        http.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string()?.let(PublicLive::parse) else null }
+    }
+
+    /** Shift number → (fetched at, events); guarded by [connectionMutex]. */
+    private val shiftEventsCache = HashMap<Int, Pair<Long, List<ShiftEvent>>>()
+
+    /**
+     * Events of shift [shift] over SSH (null if SSH isn't set up or fails). Uses the live
+     * connection when there is one, else a short-lived one.
+     */
+    suspend fun shiftEvents(shift: Int): Result<List<ShiftEvent>>? {
+        val config = settings.current().toConfig() ?: return null
+        return connectionMutex.withLock {
+            runCatching {
+                shiftEventsCache[shift]?.takeIf { it.first > System.currentTimeMillis() - 60_000 }?.let { return@runCatching it.second }
+                val live = connection?.takeIf { it.isConnected }
+                val text = if (live != null) live.exec(ReadOnlyCommands.shiftEvents(shift)) else {
+                    SshConnection(config, settings.trustedSnapshot()).use { c ->
+                        c.connect()
+                        c.exec(ReadOnlyCommands.shiftEvents(shift))
+                    }
+                }
+                LiveParsers.events(text).also { shiftEventsCache[shift] = System.currentTimeMillis() to it }
+            }
+        }
+    }
+
+    companion object {
+        const val PUBLIC_LIVE = "https://golem.fjfi.cvut.cz/shifts/0/"
+        private const val MAX_EVENTS = 500
+        private const val MAX_SAMPLES = 1500
+    }
+}

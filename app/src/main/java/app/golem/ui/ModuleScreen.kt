@@ -142,6 +142,10 @@ fun ModuleScreen(n: Int, id: String, repo: ShotRepository, nav: Nav) {
                             )
                         }
                     }
+                    if (m.isConductor) item(key = "module-log") {
+                        val manifest = rememberLoad(n) { repo.manifest(n) }
+                        (manifest as? Load.Ok)?.value?.let { ConductorLog(it, m.id) }
+                    }
                     m.analysisDir?.let { dir ->
                         item { SectionTitle("Folder") }
                         item {

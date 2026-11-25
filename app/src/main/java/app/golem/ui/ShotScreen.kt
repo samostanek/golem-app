@@ -109,6 +109,7 @@ fun ShotContent(page: ShotPage, repo: ShotRepository, nav: Nav, header: LazyList
             item(key = "cat-$category") { SectionTitle(category) }
             items(modules, key = { it.id }) { m -> ModuleRow(m) { nav.module(n, m.id) } }
         }
+        page.manifest?.let { m -> item(key = "conductor-log") { ConductorLog(m) } }
         item { SectionTitle("Files") }
         item {
             ListItem(

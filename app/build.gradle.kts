@@ -31,6 +31,9 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    packaging {
+        resources.excludes += setOf("META-INF/versions/*/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES")
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -53,6 +56,8 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-svg:2.7.0")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    // Ed25519 / X25519 for JSch on Android (the JDK APIs it would use otherwise are missing).
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
 
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")

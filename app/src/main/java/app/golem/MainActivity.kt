@@ -49,6 +49,8 @@ import app.golem.ui.NotebookScreen
 import app.golem.ui.PdfScreen
 import app.golem.ui.PlotScreen
 import app.golem.ui.SettingsScreen
+import app.golem.ui.LiveScreen
+import app.golem.ui.SshSettingsScreen
 import app.golem.ui.TextScreen
 import app.golem.ui.openInBrowser
 import app.golem.widget.GolemWidgetReceiver
@@ -101,6 +103,8 @@ private object Routes {
     const val NOTEBOOK = "notebook?path={path}"
     const val PDF = "pdf?path={path}"
     const val SETTINGS = "settings"
+    const val LIVE = "live"
+    const val SSH = "ssh"
 }
 
 @Composable
@@ -115,6 +119,8 @@ private fun AppNav(nav: NavHostController, repo: app.golem.data.ShotRepository, 
             module = { n, id -> nav.navigate("module/$n/${Uri.encode(id)}") },
             folder = { path -> nav.navigate("folder?path=${Uri.encode(path)}") },
             plot = { paths -> nav.navigate("plot?paths=${Uri.encode(paths.joinToString("|"))}") },
+            live = { nav.navigate(Routes.LIVE) },
+            sshSettings = { nav.navigate(Routes.SSH) },
             file = { f ->
                 fun open(route: String) = nav.navigate("$route?path=${Uri.encode(f.path)}")
                 when (f.kind) {
@@ -158,7 +164,9 @@ private fun AppNav(nav: NavHostController, repo: app.golem.data.ShotRepository, 
         Box(Modifier.fillMaxSize().padding(bottom = if (topLevel) padding.calculateBottomPadding() else androidx.compose.ui.unit.Dp(0f))) {
             NavHost(nav, startDestination = Routes.LATEST) {
                 composable(Routes.LATEST) { LatestScreen(repo, actions) }
-                composable(Routes.SETTINGS) { SettingsScreen(addWidget) }
+                composable(Routes.SETTINGS) { SettingsScreen(addWidget, actions) }
+                composable(Routes.LIVE) { LiveScreen(actions, actions.sshSettings) }
+                composable(Routes.SSH) { SshSettingsScreen(actions) }
                 composable(Routes.SHOTS) { ShotsScreen(repo, actions) }
                 composable(
                     Routes.SHOT,
