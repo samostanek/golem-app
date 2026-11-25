@@ -1,4 +1,4 @@
-package app.golemwidget
+package app.golem.core
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -47,6 +47,18 @@ data class Shot(
     val tCdUs: Double? = null,
 )
 
+/** One line of the shot list. */
+data class ShotRow(
+    val number: Int,
+    val timeMillis: Long?,
+    val comment: String?,
+    /** First shot of the session this shot belongs to (`session_id`). */
+    val sessionId: Int?,
+    val status: ShotStatus,
+    val ipMaxKA: Double?,
+    val durationMs: Double?,
+)
+
 /** One sample of a time trace: t [ms], value. */
 data class Sample(val t: Float, val v: Float)
 
@@ -80,12 +92,75 @@ class GolemApi(
     private val fetch: Fetcher = ::httpFetch,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    private suspend fun text(path: String, range: String? = null): String? = fetch(path, range)?.body
+    /** Text of a file below shotdir/, or null if it doesn't exist. */
+    suspend fun text(path: String, range: String? = null): String? = fetch(path, range)?.body
 
-    suspend fun latestShot(): Shot = coroutineScope {
-        val n = text("0/shot_no")?.trim()?.toIntOrNull()
-            ?: throw IOException("Could not read latest shot number")
+    /** The latest published shot number. */
+    suspend fun latestNumber(): Int = text(LATEST_SHOT_NO)?.trim()?.toIntOrNull()
+        ?: throw IOException("Could not read latest shot number")
 
+    suspend fun latestShot(): Shot = shot(latestNumber())
+
+    /** Entries of a shot-server folder ([dir] ends with '/'), or null if it can't be listed. */
+    suspend fun listing(dir: String): List<DirEntry>? = text(dir)?.let(Listing::parse)
+
+    /** Conductor's record of shot [n]; null for pre-Conductor shots. */
+    suspend fun manifest(n: Int): DischargeManifest? =
+        text("$n/conductor/discharge.json")?.let(DischargeManifest::parse)
+
+    /** Module folders under each analysis root of shot [n]. */
+    suspend fun analysisFolders(n: Int): Map<String, List<String>> = coroutineScope {
+        ModuleCatalog.ANALYSIS_ROOTS.map { root ->
+            async { root to listing("$n/$root/")?.filter { it.isDir }?.map { it.name }.orEmpty() }
+        }.awaitAll().filter { it.second.isNotEmpty() }.toMap()
+    }
+
+    /** All modules of shot [n], with the Conductor record if there is one. */
+    suspend fun modules(n: Int, manifest: DischargeManifest?): List<ModuleInfo> =
+        ModuleCatalog.build(n, manifest, analysisFolders(n))
+
+    /** Lists a module's analysis folder and reads its single-value results. */
+    suspend fun moduleContents(module: ModuleInfo): ModuleContents = coroutineScope {
+        val dir = module.analysisDir ?: return@coroutineScope ModuleContents.EMPTY
+        val entries = listing(dir).orEmpty()
+        val results = if (entries.any { it.isDir && it.name == "Results" }) listing(dir + "Results/").orEmpty() else emptyList()
+        val scalarPaths = entries.filter { it.kind == FileKind.SCALAR }.map { dir + it.name } +
+            results.filter { it.kind == FileKind.SCALAR }.map { dir + "Results/" + it.name }
+        val values = scalarPaths.map { p -> async { p to text(p) } }.awaitAll()
+            .mapNotNull { (p, v) -> v?.let { p to it } }.toMap()
+        ModuleContents.group(dir, entries, results, values, module)
+    }
+
+    /** The light summary shown in the shot list. Null if the shot doesn't exist. */
+    suspend fun row(n: Int): ShotRow? = coroutineScope {
+        val date = async { text("$n/shot_date") }
+        val time = async { text("$n/shot_time") }
+        val comment = async { text("$n/comment") }
+        val session = async { text("$n/session_id") }
+        val bPlasma = async { num("$n/$PLASMA_DETECTION/b_plasma") }
+        val ipMax = async { num("$n/$BASIC/Ip_max") }
+        val duration = async { num("$n/$PLASMA_DETECTION/t_plasma_duration") }
+        val d = date.await()
+        val t = time.await()
+        if (d == null && t == null && comment.await() == null) return@coroutineScope null
+        val millis = pragueToMillis(d, t)
+        val b = bPlasma.await()
+        ShotRow(
+            number = n,
+            timeMillis = millis,
+            comment = comment.await()?.trim()?.takeIf { it.isNotEmpty() },
+            sessionId = session.await()?.trim()?.toIntOrNull(),
+            status = when {
+                b != null -> if (b >= 0.5) ShotStatus.PLASMA else ShotStatus.NO_PLASMA
+                millis != null && now() - millis < ANALYSIS_GRACE_MS -> ShotStatus.ANALYSING
+                else -> ShotStatus.NO_ANALYSIS
+            },
+            ipMaxKA = ipMax.await(),
+            durationMs = duration.await()?.takeIf { it > 0 },
+        )
+    }
+
+    suspend fun shot(n: Int): Shot = coroutineScope {
         val date = async { text("$n/shot_date") }
         val time = async { text("$n/shot_time") }
         val comment = async { text("$n/comment") }
@@ -161,8 +236,14 @@ class GolemApi(
      * If the server ignores ranges, the full file is cropped and downsampled instead.
      * Returns null if there is no trace (yet).
      */
-    suspend fun trace(n: Int, signal: String, tStartMs: Double?, tEndMs: Double?): List<Sample>? = coroutineScope {
-        val path = "$n/$BASIC/$signal.csv"
+    suspend fun trace(n: Int, signal: String, tStartMs: Double?, tEndMs: Double?): List<Sample>? =
+        sampleCsv("$n/$BASIC/$signal.csv", tStartMs, tEndMs)
+
+    /**
+     * Samples any "t_ms,value" CSV below shotdir/ (a header row is skipped) the same way as
+     * [trace]. With [tStartMs]/[tEndMs] null the whole record is sampled.
+     */
+    suspend fun sampleCsv(path: String, tStartMs: Double?, tEndMs: Double?): List<Sample>? = coroutineScope {
         val probe = fetch(path, "bytes=0-${CHUNK - 1},-$CHUNK") ?: return@coroutineScope null
         val parts = multipartParts(probe)
         if (parts == null || parts.size < 2 || parts[0].total == null) {
@@ -219,6 +300,10 @@ class GolemApi(
 
     companion object {
         const val BASE = "https://golem.fjfi.cvut.cz/shotdir/"
+        /** Always changes when a new shot is published: never serve it from a cache. */
+        const val LATEST_SHOT_NO = "0/shot_no"
+        /** First shot recorded by Conductor (2 Nov 2026); earlier shots use the Dirigent layout. */
+        const val FIRST_CONDUCTOR_SHOT = 54649
         private const val PLASMA_DETECTION = "Diagnostics/PlasmaDetection/Results"
         private const val BASIC = "Diagnostics/BasicDiagnostics/Results"
         private const val DISCHARGE = "Operation/Discharge"
@@ -314,6 +399,8 @@ class GolemApi(
         fun decode(s: String?): List<Sample> =
             s?.split(';')?.mapNotNull(::parseLine).orEmpty()
 
+        const val USER_AGENT = "golem-app/0.1"
+
         fun shotPageUrl(n: Int) = "https://golem.fjfi.cvut.cz/shots/$n/"
 
         suspend fun httpFetch(path: String, rangeHeader: String?): Resp? = withContext(Dispatchers.IO) {
@@ -321,7 +408,7 @@ class GolemApi(
             try {
                 conn.connectTimeout = 10_000
                 conn.readTimeout = 20_000
-                conn.setRequestProperty("User-Agent", "golem-widget/0.3 (Android)")
+                conn.setRequestProperty("User-Agent", USER_AGENT)
                 if (rangeHeader != null) conn.setRequestProperty("Range", rangeHeader)
                 when (val code = conn.responseCode) {
                     200, 206 -> {

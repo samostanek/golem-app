@@ -1,4 +1,4 @@
-package app.golemwidget
+package app.golem.widget
 
 import android.content.Context
 import androidx.datastore.preferences.core.MutablePreferences
@@ -19,12 +19,15 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.util.concurrent.TimeUnit
+import app.golem.core.GolemApi
+import app.golem.core.Shot
+import app.golem.data.AppGraph
 
 /** Fetches the latest shot and pushes it into every placed widget's Glance state. */
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val api = GolemApi()
+        val api = AppGraph.get(applicationContext).api
         val shot = try {
             api.latestShot()
         } catch (e: Exception) {

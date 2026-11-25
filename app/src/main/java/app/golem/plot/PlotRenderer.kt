@@ -1,4 +1,6 @@
-package app.golemwidget
+package app.golem.plot
+
+import app.golem.core.Sample
 
 import android.graphics.Bitmap
 import android.graphics.Canvas

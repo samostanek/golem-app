@@ -1,0 +1,148 @@
+package app.golem.data
+
+import android.content.Context
+import app.golem.core.DischargeManifest
+import app.golem.core.DirEntry
+import app.golem.core.GolemApi
+import app.golem.core.ModuleContents
+import app.golem.core.ModuleInfo
+import app.golem.core.Resp
+import app.golem.core.Sample
+import app.golem.core.Shot
+import app.golem.core.ShotRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import okhttp3.Cache
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** App-wide singletons. Created lazily from the Application context. */
+class AppGraph private constructor(context: Context) {
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .cache(Cache(File(context.cacheDir, "http"), HTTP_CACHE_BYTES))
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .addNetworkInterceptor { chain ->
+            chain.proceed(chain.request().newBuilder().header("User-Agent", GolemApi.USER_AGENT).build())
+        }
+        .build()
+
+    val api = GolemApi(fetch = ::fetch)
+    val shots = ShotRepository(api)
+
+    /**
+     * [GolemApi]'s fetcher on OkHttp. Shot files never change once published, so the disk cache
+     * serves them offline; the "latest" pointer and folder listings always go to the network.
+     */
+    private suspend fun fetch(path: String, range: String?): Resp? {
+        val req = Request.Builder().url(GolemApi.BASE + path).apply {
+            if (range != null) header("Range", range)
+            if (path.startsWith("0/") || path.endsWith("/")) header("Cache-Control", "no-cache")
+        }.build()
+        return http.newCall(req).await().use { resp ->
+            when (resp.code) {
+                200, 206 -> withContext(Dispatchers.IO) {
+                    val total = resp.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+                        ?: resp.body?.contentLength()?.takeIf { it >= 0 }
+                    Resp(
+                        body = resp.body?.string().orEmpty(),
+                        contentType = resp.header("Content-Type"),
+                        partial = resp.code == 206,
+                        totalSize = total,
+                    )
+                }
+                // Range on an empty file.
+                416 -> Resp(body = "", totalSize = 0)
+                404, 410 -> null
+                else -> throw IOException("HTTP ${resp.code} for $path")
+            }
+        }
+    }
+
+    companion object {
+        private const val HTTP_CACHE_BYTES = 200L * 1024 * 1024
+
+        @Volatile private var instance: AppGraph? = null
+
+        fun get(context: Context): AppGraph =
+            instance ?: synchronized(this) { instance ?: AppGraph(context.applicationContext).also { instance = it } }
+    }
+}
+
+private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+    enqueue(object : Callback {
+        override fun onResponse(call: Call, response: Response) = cont.resume(response)
+        override fun onFailure(call: Call, e: IOException) {
+            if (!cont.isCancelled) cont.resumeWithException(e)
+        }
+    })
+    cont.invokeOnCancellation { cancel() }
+}
+
+/** In-memory caches over [GolemApi], so navigating back and forth doesn't refetch. */
+class ShotRepository(val api: GolemApi) {
+    private val rows = Lru<Int, ShotRow?>(1000)
+    private val shotSummaries = Lru<Int, Shot>(50)
+    private val manifests = Lru<Int, DischargeManifest?>(6)
+    private val modules = Lru<Int, List<ModuleInfo>>(20)
+    private val contents = Lru<String, ModuleContents>(40)
+    private val traces = Lru<String, List<Sample>?>(40)
+    private val listings = Lru<String, List<DirEntry>?>(60)
+
+    suspend fun latestNumber(): Int = api.latestNumber()
+
+    suspend fun row(n: Int): ShotRow? = rows.getOrLoad(n) { api.row(n) }.also {
+        // Still being analysed: its values will change, so don't keep it.
+        if (it?.status == app.golem.core.ShotStatus.ANALYSING) rows.remove(n)
+    }
+
+    suspend fun shot(n: Int, refresh: Boolean = false): Shot {
+        if (refresh) shotSummaries.remove(n)
+        return shotSummaries.getOrLoad(n) { api.shot(n) }
+    }
+
+    suspend fun manifest(n: Int): DischargeManifest? = manifests.getOrLoad(n) { api.manifest(n) }
+
+    suspend fun modules(n: Int, refresh: Boolean = false): List<ModuleInfo> {
+        if (refresh) modules.remove(n)
+        return modules.getOrLoad(n) { api.modules(n, manifest(n)) }
+    }
+
+    suspend fun module(n: Int, id: String): ModuleInfo? = modules(n).firstOrNull { it.id == id }
+
+    suspend fun contents(m: ModuleInfo): ModuleContents = contents.getOrLoad(m.analysisDir ?: m.id) { api.moduleContents(m) }
+
+    suspend fun trace(n: Int, signal: String, tStart: Double?, tEnd: Double?): List<Sample>? =
+        traces.getOrLoad("$n/$signal/$tStart/$tEnd") { api.trace(n, signal, tStart, tEnd) }
+
+    suspend fun sample(path: String): List<Sample>? = traces.getOrLoad(path) { api.sampleCsv(path, null, null) }
+
+    suspend fun listing(dir: String): List<DirEntry>? = listings.getOrLoad(dir) { api.listing(dir) }
+}
+
+/** A tiny thread-safe LRU that also caches null results. */
+class Lru<K, V>(private val max: Int) {
+    private val map = object : LinkedHashMap<K, Any?>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, Any?>?) = size > max
+    }
+    private object Null
+
+    @Suppress("UNCHECKED_CAST")
+    suspend fun getOrLoad(key: K, load: suspend () -> V): V {
+        synchronized(map) { map[key] }?.let { return (if (it === Null) null else it) as V }
+        val v = load()
+        synchronized(map) { map[key] = v ?: Null }
+        return v
+    }
+
+    fun remove(key: K) = synchronized(map) { map.remove(key) }
+}

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "golem-widget"
-include(":app")
+rootProject.name = "golem-app"
+include(":core", ":app")

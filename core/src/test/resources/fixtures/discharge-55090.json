@@ -1,0 +1,2533 @@
+{
+  "schema_version": "0.1",
+  "kind": "discharge",
+  "number": 55090,
+  "mode": "real",
+  "session_number": 4809,
+  "shift_number": 2012,
+  "target": "production",
+  "modules_participating": [
+    "diagnostics.basic_diagnostics",
+    "diagnostics.basic_diagnostics_training_courses",
+    "diagnostics.fast_cameras",
+    "diagnostics.interferometry",
+    "diagnostics.mini_spectrometer",
+    "infrastructure.capacitor_charging",
+    "infrastructure.current_stabilization",
+    "infrastructure.position_stabilization",
+    "infrastructure.toroidal_electric_field",
+    "infrastructure.toroidal_magnetic_field",
+    "infrastructure.triggering",
+    "infrastructure.working_gas"
+  ],
+  "plan": {
+    "setup": "training_courses.universities.ctu_cz.prpl_en.energy_confinement_meas_2026",
+    "setup_document": {
+      "schema_version": "0.2",
+      "kind": "session_setup",
+      "id": "training_courses.universities.ctu_cz.prpl_en.energy_confinement_meas_2026",
+      "name": "PRPL 2026: energy confinement measurement (stabilization + RigolMSO5204-b)",
+      "backend": {
+        "mode": "production"
+      },
+      "safety": {
+        "profile": "full_operation"
+      },
+      "timing": {
+        "record_duration_ms": 40,
+        "pretrigger_ms": 1,
+        "minimum_field_delay_ms": 1
+      },
+      "charging": {
+        "maximum_bank_voltage_v": 1250
+      },
+      "working_gas": {
+        "maximum_pressure_mpa": 50
+      },
+      "requires_shift_modules": [
+        "infrastructure.chamber"
+      ],
+      "workflows": {
+        "session": "operation.session.default",
+        "discharge": "operation.discharge.default"
+      },
+      "modules": {
+        "diagnostics.basic_diagnostics": {
+          "variant": "default"
+        },
+        "diagnostics.interferometry": {
+          "variant": "default"
+        },
+        "diagnostics.fast_cameras": {
+          "variant": "default"
+        },
+        "diagnostics.mini_spectrometer": {
+          "variant": "default"
+        },
+        "infrastructure.triggering": {
+          "variant": "default"
+        },
+        "infrastructure.capacitor_charging": {
+          "variant": "default"
+        },
+        "infrastructure.toroidal_electric_field": {
+          "variant": "default"
+        },
+        "infrastructure.toroidal_magnetic_field": {
+          "variant": "default"
+        },
+        "infrastructure.working_gas": {
+          "variant": "default"
+        },
+        "infrastructure.position_stabilization": {
+          "variant": "default"
+        },
+        "infrastructure.current_stabilization": {
+          "variant": "default"
+        },
+        "diagnostics.basic_diagnostics_training_courses": {
+          "variant": "default"
+        }
+      }
+    },
+    "target": "production",
+    "timing": {
+      "record_duration_ms": 40,
+      "pretrigger_ms": 1,
+      "minimum_field_delay_ms": 1
+    },
+    "execution_ready": true,
+    "modules": [
+      {
+        "module": "diagnostics.basic_diagnostics",
+        "variant": "default",
+        "status": "executable",
+        "roles": [
+          {
+            "role": "diagnostics.basic_diagnostics.oscilloscope_power",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "diagnostics.basic_diagnostics.oscilloscope",
+            "access": "acquire",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/tektronix/tektr-mso56-a",
+            "implementation": "read_only_identity"
+          },
+          {
+            "role": "diagnostics.basic_diagnostics.acquisition_readiness",
+            "access": "acquire",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/tektronix/tektr-mso56-a",
+            "implementation": "acquisition_readiness"
+          },
+          {
+            "role": "diagnostics.basic_diagnostics.acquisition_configuration",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/tektronix/tektr-mso56-a",
+            "implementation": "session_configuration"
+          },
+          {
+            "role": "diagnostics.basic_diagnostics.external_trigger_validation",
+            "access": "acquire",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/tektronix/tektr-mso56-a",
+            "implementation": "external_trigger_validation"
+          },
+          {
+            "role": "diagnostics.basic_diagnostics.acquisition",
+            "access": "acquire",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/tektronix/tektr-mso56-a",
+            "implementation": "acquisition"
+          }
+        ]
+      },
+      {
+        "module": "diagnostics.interferometry",
+        "variant": "default",
+        "status": "executable",
+        "roles": [
+          {
+            "role": "diagnostics.interferometry.oscilloscope_power",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "diagnostics.interferometry.oscilloscope",
+            "access": "acquire",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/tektronix/tektr-dpo3014-a",
+            "implementation": "legacy_http"
+          }
+        ]
+      },
+      {
+        "module": "diagnostics.fast_cameras",
+        "variant": "default",
+        "status": "executable",
+        "roles": [
+          {
+            "role": "diagnostics.fast_cameras.power",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "diagnostics.fast_cameras.pc",
+            "access": "acquire",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/computers/photron/photron-cameras-pc",
+            "implementation": "legacy_ssh"
+          }
+        ]
+      },
+      {
+        "module": "diagnostics.mini_spectrometer",
+        "variant": "default",
+        "status": "executable",
+        "roles": [
+          {
+            "role": "diagnostics.mini_spectrometer.power",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "diagnostics.mini_spectrometer.pc",
+            "access": "acquire",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/computers/lenovo/nb-master-a",
+            "implementation": "mini_spectrometers"
+          }
+        ]
+      },
+      {
+        "module": "infrastructure.triggering",
+        "variant": "default",
+        "status": "executable",
+        "roles": [
+          {
+            "role": "infrastructure.triggering.miscellaneous_rack_power",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-8-g",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.triggering.commissioning_path",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/trigger_paths/golem/commissioning-a",
+            "implementation": "commissioning_pulse"
+          }
+        ]
+      },
+      {
+        "module": "infrastructure.capacitor_charging",
+        "variant": "default",
+        "status": "executable",
+        "roles": [
+          {
+            "role": "infrastructure.capacitor_charging.source_power",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-power-supplies-c",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.capacitor_charging.source_monitor",
+            "access": "observe",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/rigol/mso5204-c",
+            "implementation": "read_only"
+          },
+          {
+            "role": "infrastructure.capacitor_charging.monitor_mains",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-galvanics-c",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.capacitor_charging.source_monitor_display",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/rigol/mso5204-c",
+            "implementation": "display_configure"
+          },
+          {
+            "role": "infrastructure.capacitor_charging.source_contactor",
+            "access": "control",
+            "optional": true,
+            "bound": false,
+            "device": null,
+            "implementation": null
+          },
+          {
+            "role": "infrastructure.capacitor_charging.source_mains",
+            "access": "control",
+            "optional": true,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-infrastructure-sockets-c",
+            "implementation": "real_set_output"
+          }
+        ]
+      },
+      {
+        "module": "infrastructure.toroidal_electric_field",
+        "variant": "default",
+        "status": "executable",
+        "roles": [
+          {
+            "role": "infrastructure.toroidal_electric_field.monitor",
+            "access": "observe",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/rigol/mso5204-c",
+            "implementation": "read_only"
+          },
+          {
+            "role": "infrastructure.toroidal_electric_field.monitor_display",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/rigol/mso5204-c",
+            "implementation": "display_configure"
+          },
+          {
+            "role": "infrastructure.toroidal_electric_field.relay_interface.short",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-bt-ecd-c",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.toroidal_electric_field.relay_interface.charger",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-bt-ecd-c",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.toroidal_electric_field.relay_interface.primary",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-bt-ecd-c",
+            "implementation": "real_set_output"
+          }
+        ]
+      },
+      {
+        "module": "infrastructure.toroidal_magnetic_field",
+        "variant": "default",
+        "status": "executable",
+        "roles": [
+          {
+            "role": "infrastructure.toroidal_magnetic_field.monitor",
+            "access": "observe",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/rigol/mso5204-c",
+            "implementation": "read_only"
+          },
+          {
+            "role": "infrastructure.toroidal_magnetic_field.monitor_display",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/rigol/mso5204-c",
+            "implementation": "display_configure"
+          },
+          {
+            "role": "infrastructure.toroidal_magnetic_field.relay_interface.short",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-bt-ecd-c",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.toroidal_magnetic_field.relay_interface.charger",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-bt-ecd-c",
+            "implementation": "real_set_output"
+          }
+        ]
+      },
+      {
+        "module": "infrastructure.working_gas",
+        "variant": "default",
+        "status": "executable",
+        "roles": [
+          {
+            "role": "infrastructure.working_gas.pressure_regulator",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/vacuum/controllers/pfeiffer/rvc-300-a",
+            "implementation": "pressure_regulation"
+          }
+        ]
+      },
+      {
+        "module": "infrastructure.position_stabilization",
+        "variant": "default",
+        "status": "executable",
+        "roles": [
+          {
+            "role": "infrastructure.position_stabilization.kepco_power",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-power-supplies-c",
+            "implementation": "stabilization_set_output"
+          },
+          {
+            "role": "infrastructure.position_stabilization.kepco_rack_13",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.position_stabilization.kepco_rack_14",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.position_stabilization.kepco_rack_15",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.position_stabilization.kepco_rack_16",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.position_stabilization.scopes_power",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.position_stabilization.main_switch",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.position_stabilization.radial_generator",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/function_generators/rigol/dg1000z",
+            "implementation": "legacy_netcat"
+          },
+          {
+            "role": "infrastructure.position_stabilization.vertical_generator",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/function_generators/rigol/dg1000z",
+            "implementation": "legacy_netcat"
+          },
+          {
+            "role": "infrastructure.position_stabilization.radial_scope",
+            "access": "observe",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/rigol/mso5000",
+            "implementation": "legacy_netcat"
+          },
+          {
+            "role": "infrastructure.position_stabilization.vertical_scope",
+            "access": "observe",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/rigol/mso5000",
+            "implementation": "legacy_netcat"
+          }
+        ]
+      },
+      {
+        "module": "infrastructure.current_stabilization",
+        "variant": "default",
+        "status": "executable",
+        "roles": [
+          {
+            "role": "infrastructure.current_stabilization.generator_power",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.current_stabilization.kepco_rack_13",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.current_stabilization.kepco_rack_14",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.current_stabilization.kepco_rack_15",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.current_stabilization.kepco_rack_16",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-16-a",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.current_stabilization.main_switch",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/relay_boards/papouch/quido-infrastructure-sockets-c",
+            "implementation": "real_set_output"
+          },
+          {
+            "role": "infrastructure.current_stabilization.generator",
+            "access": "control",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/function_generators/rigol/dg1000z",
+            "implementation": "legacy_netcat"
+          },
+          {
+            "role": "infrastructure.current_stabilization.scope",
+            "access": "observe",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/rigol/mso5000",
+            "implementation": "legacy_netcat"
+          }
+        ]
+      },
+      {
+        "module": "diagnostics.basic_diagnostics_training_courses",
+        "variant": "default",
+        "status": "executable",
+        "roles": [
+          {
+            "role": "diagnostics.basic_diagnostics_training_courses.rigol_mso5204_b",
+            "access": "acquire",
+            "optional": false,
+            "bound": true,
+            "device": "hardware/oscilloscopes/rigol/mso5204-b",
+            "implementation": "training_scope"
+          }
+        ]
+      }
+    ],
+    "missing_roles": []
+  },
+  "parameters": {
+    "infrastructure.toroidal_magnetic_field": {
+      "voltage_v": 850.0,
+      "hold_for_trigger": 1.0,
+      "charge_tolerance_fraction": 0.15
+    },
+    "infrastructure.toroidal_electric_field": {
+      "voltage_v": 320.0,
+      "connect_primary": 1.0,
+      "charge_tolerance_fraction": 0.15
+    },
+    "infrastructure.triggering": {
+      "bt_delay_us": 1000.0,
+      "ecd_delay_us": 1200.0,
+      "das_delay_us": 0.0,
+      "das_duration_us": 100000.0,
+      "bt_duration_us": 100000.0,
+      "ecd_duration_us": 100000.0
+    },
+    "infrastructure.working_gas": {
+      "gas": "H2",
+      "pressure_mpa": 12.0
+    },
+    "infrastructure.position_stabilization": {
+      "main_switch": "on",
+      "radial_switch": "on",
+      "radial_waveform": "1000,0;4000,0;15000,0;40000,16;50000,16;65000,0",
+      "vertical_switch": "on",
+      "vertical_waveform": "1000,0;8000,0;40000,-16;50000,-16;65000,0"
+    },
+    "infrastructure.current_stabilization": {
+      "main_switch": "on",
+      "waveform": "1000,0;18000,0;20000,1;22000,3;24000,5;33000,14;55000,14;65000,0"
+    },
+    "infrastructure.capacitor_charging": {
+      "measure_response": 1.0
+    }
+  },
+  "quantities": {
+    "diagnostics.basic_diagnostics": {
+      "schema_version": "0.1",
+      "kind": "quantities",
+      "module": "diagnostics.basic_diagnostics",
+      "parameters": {},
+      "discharge": {
+        "loop_voltage": {
+          "latex": "U_{\\text{loop,coil-a}}",
+          "description": "Voltage induced on the single-turn loop around the chamber -- the volts-per-turn signature, and the first evidence that energy reached the transformer primary at all.",
+          "unit": "V"
+        },
+        "toroidal_field_derivative": {
+          "latex": "U_{B_\\mathrm{t},\\text{coil-a}}",
+          "description": "Pickup-coil voltage, proportional to the rate of change of the toroidal magnetic field. Not the field itself.",
+          "unit": "V"
+        },
+        "plasma_current_derivative": {
+          "latex": "U_{\\text{Rog,coil-a}}",
+          "description": "Rogowski-coil voltage, proportional to the rate of change of the plasma current. Not the current itself.",
+          "unit": "V"
+        },
+        "photodiode_voltage": {
+          "latex": "U_{\\text{photod-b}}",
+          "description": "Photodiode output; visible light from the chamber.",
+          "unit": "V"
+        },
+        "diamagnetic_voltage": {
+          "latex": "U_{\\text{diamagn-a}}",
+          "description": "Diamagnetic-loop voltage.",
+          "unit": "V"
+        },
+        "discharge_trigger": {
+          "latex": "U_{\\text{trig-das}}",
+          "description": "The external trigger pulse itself, recorded on its own channel so every other signal can be read against the instant it arrived.",
+          "unit": "V"
+        },
+        "loop_voltage_median": {
+          "latex": "\\widetilde{U}_{\\text{loop,coil}}",
+          "description": "Median loop voltage over the detected plasma interval (the notebook's `U_loop_mean`, which is a 0.5 quantile and not a mean).",
+          "unit": "V"
+        },
+        "loop_voltage_high": {
+          "latex": "U_{\\text{loop,coil}}^{q99}",
+          "description": "Loop voltage's 0.99 quantile over the plasma interval (the notebook's `U_loop_max`). Not the maximum -- the top percent is skipped on purpose, because breakdown puts a spike there.",
+          "unit": "V"
+        },
+        "toroidal_field_median": {
+          "latex": "\\widetilde{B}_\\mathrm{t}",
+          "description": "Median toroidal field over the plasma interval, integrated from the pickup coil and calibrated with K_BtCoil (the notebook's `Bt_mean`).",
+          "unit": "T"
+        },
+        "toroidal_field_high": {
+          "latex": "B_\\mathrm{t}^{q99}",
+          "description": "Toroidal field's 0.99 quantile over the plasma interval.",
+          "unit": "T"
+        },
+        "plasma_current_median": {
+          "latex": "\\widetilde{I}_\\mathrm{p}",
+          "description": "Median plasma current over the plasma interval, as the total measured current minus the chamber current the notebook solves for. Independent of the oscilloscope's own MATH2 and of its integrator drift.",
+          "unit": "kA"
+        },
+        "plasma_current_high": {
+          "latex": "I_\\mathrm{p}^{q99}",
+          "description": "Plasma current's 0.99 quantile over the plasma interval.",
+          "unit": "kA"
+        },
+        "chamber_current_median": {
+          "latex": "\\widetilde{I}_\\text{ch}",
+          "description": "Median chamber current, from solving the chamber's own L/R equation against the loop voltage rather than from any measurement of it.",
+          "unit": "kA"
+        },
+        "chamber_current_high": {
+          "latex": "I_\\text{ch}^{q99}",
+          "description": "Chamber current's 0.99 quantile over the plasma interval.",
+          "unit": "kA"
+        }
+      }
+    },
+    "diagnostics.basic_diagnostics_training_courses": {
+      "schema_version": "0.1",
+      "kind": "quantities",
+      "module": "diagnostics.basic_diagnostics_training_courses",
+      "parameters": {},
+      "discharge": {}
+    },
+    "diagnostics.fast_cameras": {
+      "schema_version": "0.1",
+      "kind": "quantities",
+      "module": "diagnostics.fast_cameras",
+      "parameters": {},
+      "discharge": {}
+    },
+    "diagnostics.interferometry": {
+      "schema_version": "0.1",
+      "kind": "quantities",
+      "module": "diagnostics.interferometry",
+      "parameters": {},
+      "discharge": {
+        "line_averaged_density_high": {
+          "latex": "n_{e,\\text{lav}}^{\\text{max}}",
+          "description": "The highest line-averaged electron density over the plasma interval, as the notebook computes it from the mixer and reference-saw phase.",
+          "unit": "m^-3"
+        },
+        "line_averaged_density_mean": {
+          "latex": "\\bar{n}_{e,\\text{lav}}",
+          "description": "The mean line-averaged electron density over the plasma interval.",
+          "unit": "m^-3"
+        }
+      }
+    },
+    "diagnostics.mini_spectrometer": {
+      "schema_version": "0.1",
+      "kind": "quantities",
+      "module": "diagnostics.mini_spectrometer",
+      "parameters": {},
+      "discharge": {}
+    },
+    "infrastructure.capacitor_charging": {
+      "schema_version": "0.1",
+      "kind": "quantities",
+      "module": "infrastructure.capacitor_charging",
+      "parameters": {
+        "voltage_headroom_v": {
+          "latex": "U_{src}^{headroom}",
+          "description": "Voltage added above the highest registered bank target when configuring the shared source -- without it, RC charging slows asymptotically as the capacitor nears the source's own compliance voltage and a bank's target is never actually reached in reasonable time",
+          "unit": "V",
+          "value": 15.0,
+          "rel": "=",
+          "uncertainty": null,
+          "source": "modules/infrastructure/capacitor_charging/discharge.py SOURCE_VOLTAGE_HEADROOM_V, confirmed live 2026-10-11 (operator, watching the real charging curve on the oscilloscope)"
+        },
+        "quiescent_voltage_tolerance_v": {
+          "latex": "U_{src}^{tol}",
+          "description": "Tolerance band around 0 V within which the shared source-monitor channel (CH1) is accepted as safely quiescent before any bank is allowed to charge",
+          "unit": "V",
+          "value": 30.0,
+          "rel": "=",
+          "uncertainty": null,
+          "source": "modules/infrastructure/capacitor_charging/session.py QUIESCENT_VOLTAGE_TOLERANCE_V, matches the legacy LOW_VOLTAGE_COMMISSIONING.md/controller.json zero_tolerance_v convention already carried forward for every bank's own channel"
+        },
+        "current_a": {
+          "latex": "I_{src}",
+          "description": "Shared charging-source output-current limit",
+          "unit": "A",
+          "value": null,
+          "default": 0.2,
+          "uncertainty": null,
+          "source": "modules/infrastructure/capacitor_charging/discharge.py DEFAULT_CURRENT_A -- used whenever a Discharge does not explicitly override current_a; not yet backed by any declared min/max/recom, and no code anywhere enforces a current ceiling for this shared source either"
+        },
+        "max_duration_s": {
+          "latex": "t_{src}^{max}",
+          "description": "Hard safety ceiling on how long the shared channel may be polled (both while waiting for every bank to connect, and while charging) before giving up and disconnecting everything",
+          "unit": "s",
+          "value": null,
+          "max": 90.0,
+          "uncertainty": null,
+          "source": "modules/infrastructure/capacitor_charging/discharge.py DEFAULT_MAX_DURATION_SECONDS -- a generous margin beyond any real NN charge observed so far (~30s to reach 35V of a 45V target), explicitly a hard safety bound, not a tuned expected duration"
+        }
+      },
+      "discharge": {
+        "highest_target_v": {
+          "latex": "U_{src}^{target,max}",
+          "description": "The highest of every bank's own registered target voltage this discharge -- the shared source is configured to this plus voltage_headroom_v, once, for all registered banks together",
+          "unit": "V"
+        },
+        "requested_voltage_v": {
+          "latex": "U_{src}^{req}",
+          "description": "Voltage requested of the shared source (highest_target_v + voltage_headroom_v) via discharge.arming",
+          "unit": "V"
+        },
+        "requested_current_a": {
+          "latex": "I_{src}^{req}",
+          "description": "Current limit requested of the shared source via the Discharge `current_a` parameter (defaults to parameters.current_a's own declared default if omitted)",
+          "unit": "A"
+        },
+        "voltage_v": {
+          "latex": "U_{src}^{arm}",
+          "description": "The shared source's own actually-configured voltage, read back and confirmed right after discharge.arming",
+          "unit": "V"
+        },
+        "current_a": {
+          "latex": "I_{src}^{arm}",
+          "description": "The shared source's own actually-configured current limit, read back and confirmed right after discharge.arming",
+          "unit": "A"
+        },
+        "source_v": {
+          "latex": "U_{src}(t)",
+          "description": "The shared source's own live voltage (CH1), sampled periodically during discharge.executing while every registered bank is still charging -- the same shared quantity each bank module's own `source_v` sample independently reports",
+          "unit": "V"
+        },
+        "peak_source_voltage_v": {
+          "latex": "U_{src}^{max,t}",
+          "description": "Maximum of source_v over the whole shared-channel polling window",
+          "unit": "V"
+        }
+      }
+    },
+    "infrastructure.current_stabilization": {
+      "schema_version": "0.1",
+      "kind": "quantities",
+      "module": "infrastructure.current_stabilization",
+      "parameters": {},
+      "discharge": {}
+    },
+    "infrastructure.position_stabilization": {
+      "schema_version": "0.1",
+      "kind": "quantities",
+      "module": "infrastructure.position_stabilization",
+      "parameters": {},
+      "discharge": {}
+    },
+    "infrastructure.toroidal_electric_field": {
+      "schema_version": "0.1",
+      "kind": "quantities",
+      "module": "infrastructure.toroidal_electric_field",
+      "parameters": {
+        "resistance_ohm": {
+          "latex": "R_{PTC}",
+          "description": "Primary Transformer Coil resistance",
+          "unit": "ohm",
+          "value": 700,
+          "rel": "=",
+          "uncertainty": null,
+          "source": "legacy tG nomenclature formulary, table 'parameters ecd' -- not yet independently re-confirmed in Conductor (unlike the relay map, which was physically walked 2026-09-06)"
+        },
+        "capacitance_f": {
+          "latex": "C_{C_\\mathrm{ECD}}",
+          "description": "Capacity of the Primary Transformer Coil capacitor bank",
+          "unit": "F",
+          "value": 0.135,
+          "rel": "\u2248",
+          "uncertainty": null,
+          "source": "module.yaml legacy_evidence (CHARGING_STATE_MACHINE.md): reported as roughly 10 x 13.5 mF. The legacy nomenclature formulary's own stub lists a conflicting 0.024 F for this same row. MEASUREMENT CONTRADICTS 0.135 F: dummy discharge 25 (2026-10-20), the first charge recorded with a live per-channel DVM reading, gives a time constant of 19.3 s against a steady 35 V source. With the declared 700 ohm charging resistance that is 27.6 mF, near the conflicting 0.024 F and nowhere near 0.135 F, which would need 94 s. What is directly measured is the 19.3 s; the split between R and C is not, so either figure could be the wrong one. A note added here on 2026-10-19 claiming the model corroborated 0.135 F was fitted to the old VAVG-based samples, which lag badly, and is withdrawn. The legacy nomenclature formulary's own stub lists a conflicting 0.024 F for this same row -- unreconciled, flagged in this module's own open_questions as 'bank capacity ... not confirmed against schematic'."
+        },
+        "inductance_h": {
+          "latex": "L_{PTC}",
+          "description": "Primary Transformer Coil inductance",
+          "unit": "H",
+          "value": null,
+          "uncertainty": null,
+          "source": "legacy nomenclature formulary stub lists 0 H for this row -- physically implausible for a real inductor, not reused. Not yet measured."
+        },
+        "voltage_v": {
+          "latex": "U_{C_\\mathrm{ECD}}",
+          "description": "Voltage to charge the ECD (CD/Et) bank capacitor -- same code identifier as the `voltage_v` Discharge parameter this module's discharge.py accepts",
+          "unit": "V",
+          "value": null,
+          "min": 0,
+          "max": null,
+          "recom": null,
+          "default": null,
+          "uncertainty": null,
+          "source": "min=0 is physically obvious (a capacitor cannot be charged to a negative voltage by this hardware). max/recom/default are deliberately left unset: this module's own module.yaml open_questions already flags 'bank capacity and max working voltage not confirmed against schematic' -- the legacy formulary stub's own max/recom/default rows for this bank were copy-pasted from the Bt bank's table (still describe 'Toroidal magnetic field' in their own text) and are not reused. No code today enforces this max either way -- see this module's own README for that open gap."
+        },
+        "quiescent_voltage_tolerance_v": {
+          "latex": "U_{C_\\mathrm{ECD}}^{tol}",
+          "description": "Tolerance band around 0 V within which this bank's own channel (CH4) is accepted as safely uncharged, given its 100:1 probe's amplified noise floor",
+          "unit": "V",
+          "value": 30.0,
+          "rel": "=",
+          "uncertainty": null,
+          "source": "modules/infrastructure/toroidal_electric_field/session.py QUIESCENT_VOLTAGE_TOLERANCE_V, confirmed live 2026-10-08 against this bank's own 100:1-probed channel"
+        },
+        "connect_primary": {
+          "latex": "k_\\text{CD,primary}",
+          "description": "Whether this Discharge connects the bank to the transformer primary (CD_PRIMARY_CONNECT, Quido-Bt_Ecd/24) and holds it charged for the trigger. 0 is a charge-only rehearsal, which is what every Discharge did before 2026-10-18 and what every Discharge still does unless this is given.",
+          "unit": "1",
+          "value": null,
+          "rel": "=",
+          "uncertainty": null,
+          "min": 0,
+          "max": 1,
+          "recom": null,
+          "default": 0,
+          "source": "Opt-in flag, not a measured quantity -- declared here because it changes what a Discharge physically is, and that belongs in the record's own nomenclature rather than only in a CLI argument. Default 0 on the operator's standing instruction that primary connection is a deliberate act per discharge; authorized for use 2026-10-18. See ADR-033 and this module's own README."
+        }
+      },
+      "discharge": {
+        "voltage_v": {
+          "latex": "U_{C_\\mathrm{ECD}}^{pre}",
+          "description": "This bank's own channel reading at discharge.preparing, before arming -- must fall within quiescent_voltage_tolerance_v or preparing() refuses to continue",
+          "unit": "V"
+        },
+        "requested_voltage_v": {
+          "latex": "U_{C_\\mathrm{ECD}}^{req}",
+          "description": "Voltage requested for this bank via the Discharge `voltage_v` parameter",
+          "unit": "V"
+        },
+        "requested_current_a": {
+          "latex": "I_\\mathrm{ECD}^{req}",
+          "description": "Current limit requested for this bank via the Discharge `current_a` parameter (defaults to the shared source's own DEFAULT_CURRENT_A if omitted)",
+          "unit": "A"
+        },
+        "target_voltage_v": {
+          "latex": "U_{C_\\mathrm{ECD}}^{target}",
+          "description": "This bank's own registered target, compared every poll against the shared coordinator's live reading during discharge.executing",
+          "unit": "V"
+        },
+        "bank_v": {
+          "latex": "U_{C_\\mathrm{ECD}}(t)",
+          "description": "This bank's own channel (CH4), sampled periodically while charging -- the live charging curve",
+          "unit": "V"
+        },
+        "source_v": {
+          "latex": "U_{src}(t)",
+          "description": "The shared charging source's own terminal voltage, sampled alongside bank_v",
+          "unit": "V"
+        },
+        "source_a": {
+          "latex": "I_{src}(t)",
+          "description": "The shared charging source's own output current, sampled alongside bank_v",
+          "unit": "A"
+        },
+        "peak_bank_voltage_v": {
+          "latex": "U_{C_\\mathrm{ECD}}^{max,t}",
+          "description": "Maximum of bank_v over the whole charge-and-release window",
+          "unit": "V"
+        },
+        "final_source_current_a": {
+          "latex": "I_{src}^{end}",
+          "description": "Shared source current at the last sample taken -- same shared node for both banks, not ECD-specific",
+          "unit": "A"
+        },
+        "duration_s": {
+          "latex": "\\Delta t_\\mathrm{ECD}",
+          "description": "Wall-clock duration of the charge-and-release window",
+          "unit": "s"
+        }
+      }
+    },
+    "infrastructure.toroidal_magnetic_field": {
+      "schema_version": "0.1",
+      "kind": "quantities",
+      "module": "infrastructure.toroidal_magnetic_field",
+      "parameters": {
+        "resistance_ohm": {
+          "latex": "R_{TFC}",
+          "description": "Toroidal field coil resistance",
+          "unit": "ohm",
+          "value": 0.0419,
+          "rel": "=",
+          "uncertainty": null,
+          "source": "legacy tG nomenclature formulary, table 'parameters bt' (41.9 mOhm, converted to Ohm here to match this identifier's own base-SI unit convention) -- not yet independently re-confirmed in Conductor (unlike the relay map, which was physically walked 2026-09-06)"
+        },
+        "inductance_h": {
+          "latex": "L_{TFC}",
+          "description": "Toroidal field coil inductance",
+          "unit": "H",
+          "value": 0.0019,
+          "rel": "=",
+          "uncertainty": null,
+          "source": "legacy tG nomenclature formulary, table 'parameters bt' -- not yet independently re-confirmed in Conductor"
+        },
+        "capacitance_f": {
+          "latex": "C_{C_\\mathrm{Bt}}",
+          "description": "Capacity of the Toroidal Field Coil capacitor bank",
+          "unit": "F",
+          "value": 0.135,
+          "rel": "=",
+          "uncertainty": null,
+          "source": "legacy tG nomenclature formulary, table 'parameters bt' -- not yet independently re-confirmed in Conductor. Worth noting, not yet resolved either way: this module's own open_questions/module.yaml carries no independent capacitance figure of its own to cross-check against, unlike the ECD bank (whose quantities.yaml cites a separately-sourced ~0.135 F from CHARGING_STATE_MACHINE.md) -- the two banks' formulary rows happen to share the exact same 0.135 F figure, which may be a genuine physical coincidence (symmetric bank hardware) or may reflect the two banks' numbers having been mixed up somewhere upstream. Not guessed either way here."
+        },
+        "voltage_v": {
+          "latex": "U_{C_\\mathrm{Bt}}",
+          "description": "Voltage to charge the Bt (toroidal magnetic field) bank capacitor -- same code identifier as the `voltage_v` Discharge parameter this module's discharge.py accepts",
+          "unit": "V",
+          "value": null,
+          "min": 0,
+          "max": 1300,
+          "recom": 800,
+          "default": 100,
+          "uncertainty": null,
+          "source": "legacy tG nomenclature formulary, table 'parameters bt': min=0 and max<=1300 are an exact floor and a safety ceiling respectively, recom=800 and default=100 are both exact assignments in the source table. Unlike the ECD bank's own corresponding rows, this table is not visibly copy-paste-broken (its own text correctly says 'Toroidal magnetic field' throughout) -- but this module's own module.yaml open_questions still flags 'bank capacity and max working voltage not confirmed against schematic' as an open item, so treat these as provisional legacy figures, not yet independently re-confirmed in Conductor. No code today enforces this max either way."
+        },
+        "quiescent_voltage_tolerance_v": {
+          "latex": "U_{C_\\mathrm{Bt}}^{tol}",
+          "description": "Tolerance band around 0 V within which this bank's own channel (CH3) is accepted as safely uncharged, given its 100:1 probe's amplified noise floor",
+          "unit": "V",
+          "value": 30.0,
+          "rel": "=",
+          "uncertainty": null,
+          "source": "modules/infrastructure/toroidal_magnetic_field/discharge.py QUIESCENT_VOLTAGE_TOLERANCE_V, confirmed live 2026-10-08 against this bank's own 100:1-probed channel (CH3) -- this module has no session.py yet, so (unlike the ECD bank) the constant lives directly in discharge.py"
+        },
+        "hold_for_trigger": {
+          "latex": "k_\\text{Bt,hold}",
+          "description": "Whether this Discharge leaves the bank charged for the `bt` trigger line instead of crowbarring it as soon as it reaches its target. 0 is a charge-only rehearsal, which is what every Discharge did before 2026-10-20 and what every Discharge still does unless this is given. This bank has no transformer primary, so holding it means exactly one thing: BT_SHORT_RELEASE (Quido-Bt_Ecd/1) stays released after the charge, and `securing` is what engages the crowbar.",
+          "unit": "1",
+          "value": null,
+          "rel": "=",
+          "uncertainty": null,
+          "min": 0,
+          "max": 1,
+          "recom": null,
+          "default": 0,
+          "source": "Opt-in flag, not a measured quantity -- declared here because it changes what a Discharge physically is, and that belongs in the record's own nomenclature rather than only in a CLI argument. The counterpart of the CD bank's own connect_primary (ADR-033). Added 2026-10-20 on the operator's explicit instruction, after a shot was planned with U_Bt = 80 V and the bank would have dumped into its own crowbar before the trigger arrived. The legacy automaton gives both banks the same logical states and puts a Bt bank in READY_FOR_TRIGGER with its shorts disconnected and nothing else closed -- Infrastructure/Bt_Ecd/CHARGING_STATE_MACHINE.md, kap. 5."
+        }
+      },
+      "discharge": {
+        "voltage_v": {
+          "latex": "U_{C_\\mathrm{Bt}}^{pre}",
+          "description": "This bank's own channel reading at discharge.preparing, before arming -- must fall within quiescent_voltage_tolerance_v or preparing() refuses to continue",
+          "unit": "V"
+        },
+        "requested_voltage_v": {
+          "latex": "U_{C_\\mathrm{Bt}}^{req}",
+          "description": "Voltage requested for this bank via the Discharge `voltage_v` parameter",
+          "unit": "V"
+        },
+        "requested_current_a": {
+          "latex": "I_\\mathrm{Bt}^{req}",
+          "description": "Current limit requested for this bank via the Discharge `current_a` parameter (defaults to the shared source's own DEFAULT_CURRENT_A if omitted)",
+          "unit": "A"
+        },
+        "target_voltage_v": {
+          "latex": "U_{C_\\mathrm{Bt}}^{target}",
+          "description": "This bank's own registered target, compared every poll against the shared coordinator's live reading during discharge.executing",
+          "unit": "V"
+        },
+        "bank_v": {
+          "latex": "U_{C_\\mathrm{Bt}}(t)",
+          "description": "This bank's own channel (CH3), sampled periodically while charging -- the live charging curve",
+          "unit": "V"
+        },
+        "source_v": {
+          "latex": "U_{src}(t)",
+          "description": "The shared charging source's own terminal voltage, sampled alongside bank_v -- same shared node for both banks, not Bt-specific",
+          "unit": "V"
+        },
+        "source_a": {
+          "latex": "I_{src}(t)",
+          "description": "The shared charging source's own output current, sampled alongside bank_v -- same shared node for both banks, not Bt-specific",
+          "unit": "A"
+        },
+        "peak_bank_voltage_v": {
+          "latex": "U_{C_\\mathrm{Bt}}^{max,t}",
+          "description": "Maximum of bank_v over the whole charge-and-release window",
+          "unit": "V"
+        },
+        "final_source_current_a": {
+          "latex": "I_{src}^{end}",
+          "description": "Shared source current at the last sample taken -- same shared node for both banks, not Bt-specific",
+          "unit": "A"
+        },
+        "duration_s": {
+          "latex": "\\Delta t_\\mathrm{Bt}",
+          "description": "Wall-clock duration of the charge-and-release window",
+          "unit": "s"
+        }
+      }
+    },
+    "infrastructure.triggering": {
+      "schema_version": "0.1",
+      "kind": "quantities",
+      "module": "infrastructure.triggering",
+      "parameters": {
+        "pulse_duration_ms": {
+          "latex": "\\Delta t_{\\text{trig-das}}",
+          "description": "How long the trigger line is held HIGH for one commissioning pulse. Declared in milliseconds because that is the unit the fixed path's own evidence reports; `das_duration_us` below is the same physical quantity in the unit the generated sequence works in, which is why the two carry the same symbol.",
+          "unit": "ms",
+          "value": 2000,
+          "rel": "=",
+          "uncertainty": null,
+          "min": 0,
+          "max": null,
+          "recom": null,
+          "default": 2000,
+          "source": "Read out of the driver itself, not configured: the Arduino sketch in hardware/trigger_paths/golem/commissioning-a/commissioning_pulse/ communicator.py writes pin 2 HIGH, waits delay(2000), and writes it LOW. It is a fixed property of the commissioning pulse today, which is why it is declared with a value and no bounds -- nothing accepts a different one. uncertainty is unset because the sketch's own timing accuracy against the pin has never been measured."
+        },
+        "das_delay_us": {
+          "latex": "t_{\\text{trig-das}}",
+          "description": "When this line fires, measured from the start of the trigger sequence. An instant, not a duration -- hence `t`, where the pulse length is a `\\Delta t`. Microseconds: a GOLEM shot spaces its lines by tens of microseconds.",
+          "unit": "us",
+          "value": null,
+          "rel": "=",
+          "uncertainty": null,
+          "min": 0,
+          "max": 10000000,
+          "recom": null,
+          "default": 0,
+          "source": "Per-discharge parameter of the generated sequence (ADR-034). The max is the hardware path's own MAX_SEQUENCE_US bound, not a physical limit. The DAS line starts the acquisition, so it is normally the zero of the sequence and nothing is gained by delaying it; the bank lines are what carry real delays."
+        },
+        "das_duration_us": {
+          "latex": "\\Delta t_{\\text{trig-das}}",
+          "description": "How long this line is held HIGH by the generated sequence. The same physical quantity as `pulse_duration_ms` above, reached by the other code path, which is why it carries the same symbol.",
+          "unit": "us",
+          "value": null,
+          "rel": "=",
+          "uncertainty": null,
+          "min": 1,
+          "max": 10000000,
+          "recom": null,
+          "default": null,
+          "source": "Per-discharge parameter of the generated sequence (ADR-034). No default: a line named in a plan must say how long it fires, so that a forgotten value is a refusal rather than a guess."
+        }
+      },
+      "discharge": {
+        "duration_ms": {
+          "latex": "\\Delta t_{\\text{trig-das}}",
+          "description": "The pulse duration this discharge actually reported, as recorded in the module's own `executing.pulse` evidence. The same quantity as the parameter above, which is why it carries the same symbol.",
+          "unit": "ms"
+        }
+      }
+    },
+    "infrastructure.working_gas": {
+      "schema_version": "0.1",
+      "kind": "quantities",
+      "module": "infrastructure.working_gas",
+      "parameters": {
+        "pressure_mpa": {
+          "latex": "p_{\\text{WG}}",
+          "description": "The working-gas pressure this discharge asks the regulator's PID loop to reach, before the machine is fired. Millipascals: the operator's own unit, and the one legacy's requests, calibration tables and database columns are all written in.",
+          "unit": "mPa",
+          "value": null,
+          "rel": "=",
+          "uncertainty": null,
+          "min": 0,
+          "max": 60,
+          "recom": 10,
+          "default": null,
+          "source": "Per-discharge parameter. The range and the recommendation are the legacy formulary's own, for hydrogen: `p_HydWorkGasPress^range` is declared (0,60) mPa and `p_HydWorkGasPress^recom` is 10 mPa (helium's own entries give the same range and recommend up to 40). They are recorded here as the only written-down figures this machine has; what a discharge may actually ask for is the Session setup's own `working_gas.maximum_pressure_mpa` ceiling, which is lower. No default: a discharge states a pressure or states `vacuum=1`, so that a forgotten value is a refusal rather than a guess."
+        },
+        "tolerance_mpa": {
+          "latex": "\\Delta p_{\\text{WG}}",
+          "description": "How far the measured pressure may sit from the request before the shot is refused. Checked before firing, not reported after it.",
+          "unit": "mPa",
+          "value": null,
+          "rel": "=",
+          "uncertainty": null,
+          "min": 0,
+          "max": null,
+          "recom": null,
+          "default": 2,
+          "source": "The default is legacy's own smallest figure, read out of WorkingGas.sh's `SecurePostDischargeState`: it walks 10, 5 and 2 mPa and announces aloud whichever difference the shot exceeded, so 2 mPa is the smallest difference legacy itself was willing to call a problem. Legacy said it after the shot; this refuses before it."
+        }
+      },
+      "discharge": {
+        "pressure_before_mpa": {
+          "latex": "p_{\\text{ch}}^{0}",
+          "description": "What the chamber was at before this discharge asked for anything -- the baseline a dosed pressure is afterwards read against. Legacy's own `p_chamber_pressure_before_discharge`.",
+          "unit": "mPa"
+        },
+        "requested_pressure_mpa": {
+          "latex": "p_{\\text{WG}}",
+          "description": "The pressure this discharge asked for, as the setpoint actually written to the regulator. The same quantity as the parameter above, which is why it carries the same symbol.",
+          "unit": "mPa"
+        },
+        "setpoint_confirmed_mpa": {
+          "latex": "p_{\\text{WG}}",
+          "description": "The setpoint the controller echoed back, in the same units. Recorded separately from the request because the RVC 300 answers a value it has substituted exactly the way it answers one it accepted.",
+          "unit": "mPa"
+        },
+        "pressure_predischarge_mpa": {
+          "latex": "p_{\\text{ch}}",
+          "description": "The last pressure measured before the machine received energy, taken by the gate that decides whether it may be fired at all. Legacy's own `p_chamber_pressure_predischarge`, which it recorded after the fact.",
+          "unit": "mPa"
+        },
+        "difference_mpa": {
+          "latex": "\\Delta p_{\\text{WG}}",
+          "description": "How far the measured pressure stood from the request at that moment. The same quantity as the tolerance it is judged against.",
+          "unit": "mPa"
+        },
+        "pressure_after_mpa": {
+          "latex": "p_{\\text{ch}}^{\\text{end}}",
+          "description": "The chamber pressure read back once the valve was closed and verified closed, however the discharge ended.",
+          "unit": "mPa"
+        }
+      }
+    }
+  },
+  "code_revision": {
+    "commit": "7100cff1b51919636f01c56a4433ee219127732a",
+    "dirty": false
+  },
+  "comment": "Repeat 55088, U_Bt set to 850V",
+  "started_at": "2026-11-25T15:44:12.420301+00:00",
+  "completed_at": "2026-11-25T15:47:52.149467+00:00",
+  "outcome": "completed",
+  "evidence": {
+    "modules": {
+      "diagnostics.basic_diagnostics": {
+        "collecting": {
+          "module": "diagnostics.basic_diagnostics",
+          "variant": "default",
+          "check": "discharge_acquisition",
+          "outcome": "captured",
+          "physical_actuation": false,
+          "instrument_state_change": true,
+          "observed_at": "2026-11-25T15:45:34.532441+00:00",
+          "role": "diagnostics.basic_diagnostics.acquisition",
+          "device_id": "tektr-mso56-a",
+          "implementation": "acquisition",
+          "channel_map": {
+            "loop_voltage": "CH1",
+            "toroidal_field_derivative": "CH2",
+            "plasma_current_derivative": "CH3",
+            "photodiode_voltage": "CH4",
+            "diamagnetic_voltage": "CH5",
+            "discharge_trigger": "CH6",
+            "toroidal_field": "MATH1",
+            "plasma_current": "MATH2"
+          },
+          "evidence": {
+            "trigger_source": "external_only",
+            "armed_states_observed": [
+              "SAVE",
+              "READY"
+            ],
+            "arm_seconds": 0.2081800631713122,
+            "trigger_state": "SAVE",
+            "trigger_states_observed": [
+              "SAVE"
+            ],
+            "acquisition_state": "0",
+            "waited_seconds": 15.214578576153144,
+            "record_length": 70000,
+            "points_read": 70000,
+            "sample_spacing_seconds": 1e-06,
+            "time_zero_seconds": -0.0009798732800000002,
+            "trigger_point_samples": 980.0,
+            "channels": {
+              "loop_voltage": {
+                "channel": "CH1",
+                "unit": "V",
+                "y_multiplier_volts_per_level": 0.00078125,
+                "y_offset_levels": 0.0,
+                "y_zero_volts": 20.0,
+                "minimum_v": -0.7953125000000014,
+                "maximum_v": 17.0015625,
+                "non_finite_samples": 0
+              },
+              "toroidal_field_derivative": {
+                "channel": "CH2",
+                "unit": "V",
+                "y_multiplier_volts_per_level": 3.90625e-05,
+                "y_offset_levels": 0.0,
+                "y_zero_volts": 0.3,
+                "minimum_v": -0.411328125,
+                "maximum_v": 0.7124609375,
+                "non_finite_samples": 0
+              },
+              "plasma_current_derivative": {
+                "channel": "CH3",
+                "unit": "V",
+                "y_multiplier_volts_per_level": 7.03125e-05,
+                "y_offset_levels": 0.0,
+                "y_zero_volts": 0.0,
+                "minimum_v": -0.8874843749999999,
+                "maximum_v": 2.2931015625,
+                "non_finite_samples": 0
+              },
+              "photodiode_voltage": {
+                "channel": "CH4",
+                "unit": "V",
+                "y_multiplier_volts_per_level": 3.125e-05,
+                "y_offset_levels": 0.0,
+                "y_zero_volts": 0.2,
+                "minimum_v": 0.001843750000000005,
+                "maximum_v": 0.19990625,
+                "non_finite_samples": 0
+              },
+              "diamagnetic_voltage": {
+                "channel": "CH5",
+                "unit": "V",
+                "y_multiplier_volts_per_level": 0.00015625,
+                "y_offset_levels": 0.0,
+                "y_zero_volts": 0.0,
+                "minimum_v": 0.01578125,
+                "maximum_v": 0.05,
+                "non_finite_samples": 0
+              },
+              "discharge_trigger": {
+                "channel": "CH6",
+                "unit": "V",
+                "y_multiplier_volts_per_level": 0.0001171875,
+                "y_offset_levels": 0.0,
+                "y_zero_volts": 3.0,
+                "minimum_v": -0.0789843750000001,
+                "maximum_v": 6.839648437499999,
+                "non_finite_samples": 0
+              },
+              "toroidal_field": {
+                "channel": "MATH1",
+                "unit": "V",
+                "y_multiplier_volts_per_level": 1.0,
+                "y_offset_levels": 0.0,
+                "y_zero_volts": 0.0,
+                "minimum_v": 3.96113e-07,
+                "maximum_v": 0.502221,
+                "non_finite_samples": 0
+              },
+              "plasma_current": {
+                "channel": "MATH2",
+                "unit": "V",
+                "y_multiplier_volts_per_level": 1.0,
+                "y_offset_levels": 0.0,
+                "y_zero_volts": 0.0,
+                "minimum_v": -1954.79,
+                "maximum_v": 6040.73,
+                "non_finite_samples": 0
+              }
+            }
+          },
+          "capture_file": "acquisition.csv",
+          "sample_count": 1000,
+          "preview_stride": 70,
+          "samples": [
+            {
+              "t_ms": -0.979873,
+              "loop_voltage": 0.094531,
+              "toroidal_field_derivative": 0.005625,
+              "plasma_current_derivative": -0.003727,
+              "photodiode_voltage": 0.005344,
+              "diamagnetic_voltage": 0.035313,
+              "discharge_trigger": -0.052617,
+              "toroidal_field": 0.0,
+              "plasma_current": -9.76814
+            },
+            {
+              "t_ms": -0.909873,
+              "loop_voltage": 0.094531,
+              "toroidal_field_derivative": 0.005977,
+              "plasma_current_derivative": -0.003727,
+              "photodiode_voltage": 0.005375,
+              "diamagnetic_voltage": 0.032656,
+              "discharge_trigger": -0.053086,
+              "toroidal_field": 2.6e-05,
+              "plasma_current": -11.6331
+            },
+            {
+              "t_ms": -0.839873,
+              "loop_voltage": 0.066406,
+              "toroidal_field_derivative": 0.004922,
+              "plasma_current_derivative": -0.002531,
+              "photodiode_voltage": 0.005438,
+              "diamagnetic_voltage": 0.036406,
+              "discharge_trigger": -0.047461,
+              "toroidal_field": 5.1e-05,
+              "plasma_current": -10.7739
+            },
+            {
+              "t_ms": -0.769873,
+              "loop_voltage": 0.092969,
+              "toroidal_field_derivative": 0.004687,
+              "plasma_current_derivative": -0.001195,
+              "photodiode_voltage": 0.005438,
+              "diamagnetic_voltage": 0.032344,
+              "discharge_trigger": -0.047578,
+              "toroidal_field": 7.7e-05,
+              "plasma_current": -15.6211
+            },
+            {
+              "t_ms": -0.699873,
+              "loop_voltage": 0.121094,
+              "toroidal_field_derivative": 0.005234,
+              "plasma_current_derivative": 0.000141,
+              "photodiode_voltage": 0.005219,
+              "diamagnetic_voltage": 0.0375,
+              "discharge_trigger": -0.040664,
+              "toroidal_field": 0.000103,
+              "plasma_current": -20.7658
+            }
+          ],
+          "signal_units": {
+            "loop_voltage": "V",
+            "toroidal_field_derivative": "V",
+            "plasma_current_derivative": "V",
+            "photodiode_voltage": "V",
+            "diamagnetic_voltage": "V",
+            "discharge_trigger": "V",
+            "toroidal_field": "T",
+            "plasma_current": "A"
+          },
+          "screenshot": "screenshot.png"
+        },
+        "publishing": {
+          "module": "diagnostics.basic_diagnostics",
+          "variant": "default",
+          "check": "analysis",
+          "outcome": "discharge_complete",
+          "physical_actuation": false,
+          "trigger_state": "SAVE",
+          "points_read": 70000,
+          "sample_spacing_seconds": 1e-06,
+          "signals_captured": [
+            "diamagnetic_voltage",
+            "discharge_trigger",
+            "loop_voltage",
+            "photodiode_voltage",
+            "plasma_current",
+            "plasma_current_derivative",
+            "toroidal_field",
+            "toroidal_field_derivative"
+          ],
+          "channel_span_v": {
+            "diamagnetic_voltage": 0.034219,
+            "discharge_trigger": 6.918633,
+            "loop_voltage": 17.796875,
+            "photodiode_voltage": 0.198063,
+            "plasma_current": 7995.52,
+            "plasma_current_derivative": 3.180586,
+            "toroidal_field": 0.502221,
+            "toroidal_field_derivative": 1.123789
+          }
+        }
+      },
+      "diagnostics.interferometry": {
+        "collecting": {
+          "module": "diagnostics.interferometry",
+          "variant": "default",
+          "step": "arm",
+          "outcome": "armed",
+          "observed_at": "2026-11-25T15:45:03.499462+00:00",
+          "physical_actuation": false
+        },
+        "publishing": {
+          "module": "diagnostics.interferometry",
+          "variant": "default",
+          "step": "acquire",
+          "outcome": "acquired",
+          "observed_at": "2026-11-25T15:45:56.975626+00:00",
+          "physical_actuation": false,
+          "files": {
+            "ch1.isf": 10000407,
+            "ch3.isf": 10000404,
+            "ch4.isf": 10000408
+          }
+        }
+      },
+      "diagnostics.fast_cameras": {
+        "arming": {
+          "module": "diagnostics.fast_cameras",
+          "variant": "default",
+          "step": "get_ready_the_discharge",
+          "outcome": "started",
+          "observed_at": "2026-11-25T15:44:16.049607+00:00",
+          "physical_actuation": false,
+          "program": "started",
+          "cams_config": [
+            {
+              "BMPdataFolderPath": "BMP\\Vertical\\",
+              "SettingsMode": "SetAll",
+              "TriggerMode": "TrigStart",
+              "framesToSave": 1600,
+              "height": 56,
+              "input1": "TrigPos",
+              "input2": "SyncPos",
+              "ipAddr": "192.168.2.12",
+              "name": "Camera Vertical",
+              "recordRate": 40000,
+              "variableChannel": 1,
+              "videoFileName": "AVI\\CamVert.mp4",
+              "width": 1280,
+              "compressionMode": "h264_medium20"
+            },
+            {
+              "BMPdataFolderPath": "BMP\\Radial\\",
+              "SettingsMode": "SetAll",
+              "TriggerMode": "TrigStart",
+              "framesToSave": 1600,
+              "height": 56,
+              "input1": "TrigPos",
+              "input2": "SyncPos",
+              "ipAddr": "192.168.2.13",
+              "name": "Camera Radial",
+              "recordRate": 40000,
+              "variableChannel": 1,
+              "videoFileName": "AVI\\CamRad.mp4",
+              "width": 1280,
+              "compressionMode": "h264_medium20"
+            }
+          ]
+        },
+        "collecting": {
+          "module": "diagnostics.fast_cameras",
+          "variant": "default",
+          "step": "arm",
+          "outcome": "armed",
+          "observed_at": "2026-11-25T15:45:03.566155+00:00",
+          "physical_actuation": false
+        },
+        "publishing": {
+          "module": "diagnostics.fast_cameras",
+          "variant": "default",
+          "step": "acquire",
+          "outcome": "failed",
+          "observed_at": "2026-11-25T15:47:52.148678+00:00",
+          "physical_actuation": false,
+          "files": {
+            "CamsConfig.json": 838,
+            "OutputCamsConfig.json": 4
+          },
+          "errors": {
+            "videos": "diagnostics.fast_cameras.pc fetch_videos failed: AVI/CamVert.mp4 did not appear and settle within 120 s: scp -o... exited 1: scp: C:/Users/golem/Documents/Photron/FastCamGOLEM/AVI/CamVert.mp4: No such file or directory"
+          }
+        }
+      },
+      "diagnostics.mini_spectrometer": {
+        "arming": {
+          "module": "diagnostics.mini_spectrometer",
+          "variant": "default",
+          "step": "get_ready_the_discharge",
+          "outcome": "started",
+          "observed_at": "2026-11-25T15:44:15.703032+00:00",
+          "physical_actuation": false,
+          "stopped_leftover_program": false,
+          "previous_results_cleared": true,
+          "setting": [
+            {
+              "DataFilePath": "IRVISUV_{shot}.h5",
+              "IntegrationTime_us": 2000,
+              "SerialNumber": "HR+C1886",
+              "Spectra": 20,
+              "SpectrometerName": "IRVISUV",
+              "TriggerType": "Hardware"
+            },
+            {
+              "DataFilePath": "Halpha_{shot}.h5",
+              "IntegrationTime_us": 2000,
+              "SerialNumber": "HR+C1834",
+              "Spectra": 20,
+              "SpectrometerName": "Halpha",
+              "TriggerType": "Hardware"
+            },
+            {
+              "DataFilePath": "VIS_{shot}.h5",
+              "IntegrationTime_us": 2000,
+              "SerialNumber": "HR+C0732",
+              "Spectra": 20,
+              "SpectrometerName": "VIS",
+              "TriggerType": "Hardware"
+            },
+            {
+              "DataFilePath": "IR_{shot}.h5",
+              "IntegrationTime_us": 2000,
+              "SerialNumber": "HR+C2729",
+              "Spectra": 20,
+              "SpectrometerName": "IR",
+              "TriggerType": "Hardware"
+            },
+            {
+              "DataFilePath": "UV_{shot}.h5",
+              "IntegrationTime_us": 2000,
+              "SerialNumber": "HR2+C1103",
+              "Spectra": 20,
+              "SpectrometerName": "UV",
+              "TriggerType": "Hardware"
+            }
+          ]
+        },
+        "collecting": {
+          "module": "diagnostics.mini_spectrometer",
+          "variant": "default",
+          "step": "check_armed",
+          "outcome": "not_armed",
+          "observed_at": "2026-11-25T15:45:03.550514+00:00",
+          "physical_actuation": false
+        },
+        "publishing": {
+          "module": "diagnostics.mini_spectrometer",
+          "variant": "default",
+          "step": "acquire",
+          "outcome": "no_spectra",
+          "observed_at": "2026-11-25T15:45:49.117052+00:00",
+          "physical_actuation": false,
+          "stopped_waiting_program": false,
+          "spectra": [],
+          "files": {
+            "DumpedCommunication.txt": 381
+          }
+        }
+      },
+      "infrastructure.triggering": {
+        "arming": {
+          "module": "infrastructure.triggering",
+          "variant": "default",
+          "operation": "arming",
+          "outcome": "rails_energised",
+          "physical_actuation": true,
+          "observed_at": "2026-11-25T15:44:16.518923+00:00",
+          "role": "infrastructure.triggering.timed_sequence",
+          "trigger_inhibited_before": {
+            "common_rail": false,
+            "trigger_supply": false
+          },
+          "rails": {
+            "common_rail": true,
+            "trigger_supply": true
+          }
+        },
+        "firing": {
+          "module": "infrastructure.triggering",
+          "variant": "default",
+          "operation": "firing",
+          "outcome": "pulse_fired",
+          "physical_actuation": true,
+          "observed_at": "2026-11-25T15:45:11.360398+00:00",
+          "role": "infrastructure.triggering.timed_sequence",
+          "timed": true,
+          "rails_already_up": {
+            "common_rail": true,
+            "trigger_supply": true
+          },
+          "minimum_field_delay_us": 1000,
+          "minimum_field_delay_from": "setup",
+          "pulse": {
+            "pulse": "uploaded",
+            "lines": {
+              "das": 2,
+              "bt": 3,
+              "ecd": 4
+            },
+            "plan": {
+              "das": {
+                "delay_us": 0.0,
+                "duration_us": 100000.0
+              },
+              "bt": {
+                "delay_us": 1000.0,
+                "duration_us": 100000.0
+              },
+              "ecd": {
+                "delay_us": 1200.0,
+                "duration_us": 100000.0
+              }
+            },
+            "sequence_us": 101200,
+            "upload_seconds": 1.9808292449451983,
+            "upload_output": "make: Entering directory '/home/golem/Drivers/Arduino/TriggerOverUSB'\nmkdir -p .dep/./\n/usr/bin/avr-g++  -Os -Wall -fno-exceptions -ffunction-sections -fdata-sections -funsigned-char -funsigned-bitfields -fpack-struct -fshort-enums -mmcu=atmega328p -DF_CPU=16000000L -DARDUINO=100 -DUSB_VID= -DUSB_PID= -I. -Iutil -Iutility -I /usr/share/arduino/hardware/arduino/cores/arduino -I /usr/share/arduino/hardware/arduino/variants/standard/    -c -MMD -MP -MF .dep/main.ino.dep -o main.o -x c++ -include /usr/share/arduino/hardware/arduino/cores/arduino/Arduino.h main.ino\n/usr/bin/avr-gcc -Os -Wl,--gc-sections -mmcu=atmega328p main.o .lib/arduino.a -lm -o main.elf\n/usr/bin/avr-objcopy -O ihex -R .eeprom main.elf main.hex\n\nUploading to board...\n*GUESSING* at serial device: /dev/ttyACM0\n\nstty -F /dev/ttyACM0 hupcl\n/usr/bin/avrdude  -DV -p atmega328p -P /dev/ttyACM0 -c arduino -b 115200 -U flash:w:main.hex:i\nmake: Leaving directory '/home/golem/Drivers/Arduino/TriggerOverUSB'\navrdude: AVR device initialized and ready to accept instructions\n\nReading | ################################################## | 100% 0.00s\n\navrdude: Device signature = 0x1e950f (probably m328p)\navrdude: reading input file \"main.hex\"\navrdude: writing flash (1232 bytes):\n\nWriting | ################################################## | 100% 0.20s\n\navrdude: 1232 bytes of flash written\n\navrdude done.  Thank you."
+          }
+        },
+        "securing": {
+          "module": "infrastructure.triggering",
+          "variant": "default",
+          "operation": "securing",
+          "outcome": "rails_shut_down",
+          "physical_actuation": true,
+          "observed_at": "2026-11-25T15:45:37.234219+00:00",
+          "role": "infrastructure.triggering.timed_sequence",
+          "rails": {
+            "common_rail": false,
+            "trigger_supply": false
+          },
+          "trigger_inhibited_after": {
+            "common_rail": false,
+            "trigger_supply": false
+          }
+        }
+      },
+      "infrastructure.capacitor_charging": {
+        "arming": {
+          "module": "infrastructure.capacitor_charging",
+          "variant": "default",
+          "operation": "arming",
+          "outcome": "configured",
+          "physical_actuation": false,
+          "observed_at": "2026-11-25T15:44:15.121048+00:00",
+          "registered_targets_v": {
+            "infrastructure.toroidal_magnetic_field": 850.0,
+            "infrastructure.toroidal_electric_field": 320.0
+          },
+          "highest_target_v": 850.0,
+          "headroom_v": 15.0,
+          "requested_voltage_v": 865.0,
+          "requested_current_a": 2.0,
+          "voltage_v": null,
+          "current_a": null
+        },
+        "executing": {
+          "module": "infrastructure.capacitor_charging",
+          "variant": "default",
+          "operation": "executing",
+          "outcome": "monitored",
+          "physical_actuation": true,
+          "observed_at": "2026-11-25T15:44:16.783918+00:00",
+          "measured_banks": [
+            "infrastructure.toroidal_electric_field",
+            "infrastructure.toroidal_magnetic_field"
+          ],
+          "no_load_disconnects": [
+            {
+              "at_t_s": 20.61,
+              "banks": [
+                "infrastructure.toroidal_electric_field"
+              ],
+              "source_v_before": null,
+              "current_a_before": null,
+              "current_a_at_open": null,
+              "settle_seconds": 0.1,
+              "no_load": null,
+              "source_re_enabled": true,
+              "response": {
+                "samples": [
+                  {
+                    "t_s": 21.414,
+                    "decided_on_v": 300.70524,
+                    "monitor_v": 314.6364
+                  },
+                  {
+                    "t_s": 21.656,
+                    "decided_on_v": 300.70524,
+                    "monitor_v": 315.4788
+                  },
+                  {
+                    "t_s": 21.893,
+                    "decided_on_v": 300.70524,
+                    "monitor_v": 315.4788
+                  },
+                  {
+                    "t_s": 22.13,
+                    "decided_on_v": 300.70524,
+                    "monitor_v": 315.4788
+                  }
+                ],
+                "settled_at_s": 22.13,
+                "settled": true,
+                "final_v": 300.70524,
+                "decided_at_s": 20.612,
+                "source_off_at_s": 21.414,
+                "wind_down_s": 0.802,
+                "converter_settling_s": 0.716
+              }
+            },
+            {
+              "at_t_s": 35.32,
+              "banks": [
+                "infrastructure.toroidal_magnetic_field"
+              ],
+              "source_v_before": null,
+              "current_a_before": null,
+              "current_a_at_open": null,
+              "settle_seconds": 0.1,
+              "no_load": null,
+              "source_re_enabled": false,
+              "response": {
+                "samples": [
+                  {
+                    "t_s": 36.131,
+                    "decided_on_v": 800.9826,
+                    "monitor_v": 844.7166
+                  },
+                  {
+                    "t_s": 36.374,
+                    "decided_on_v": 800.9826,
+                    "monitor_v": 844.7166
+                  },
+                  {
+                    "t_s": 36.621,
+                    "decided_on_v": 801.18984,
+                    "monitor_v": 844.7166
+                  },
+                  {
+                    "t_s": 36.868,
+                    "decided_on_v": 801.18984,
+                    "monitor_v": 844.7166
+                  }
+                ],
+                "settled_at_s": 36.868,
+                "settled": true,
+                "final_v": 801.18984,
+                "decided_at_s": 35.32,
+                "source_off_at_s": 36.131,
+                "wind_down_s": 0.811,
+                "converter_settling_s": 0.737
+              }
+            }
+          ],
+          "charging_resistance": [
+            {
+              "at_t_s": 0.0,
+              "before_the_source": true,
+              "selection": [
+                false,
+                false
+              ],
+              "resistance_ohms": 90.0,
+              "chosen_for_target_v": 850.0,
+              "no_load": true
+            },
+            {
+              "at_t_s": 39.18,
+              "after_the_charge": true,
+              "selection": [
+                false,
+                false
+              ],
+              "resistance_ohms": 90.0,
+              "no_load": true
+            }
+          ],
+          "sample_count": 38,
+          "samples": [
+            {
+              "t_s": 11.48,
+              "source_v": null,
+              "source_a": null,
+              "decided_on_v": 1.24344,
+              "ramp_v_s": null,
+              "predicted_v": 1.243,
+              "monitor_v": 2.5272,
+              "monitor_disagreement": null
+            },
+            {
+              "t_s": 12.02,
+              "source_v": null,
+              "source_a": null,
+              "decided_on_v": 13.470600000000001,
+              "ramp_v_s": null,
+              "predicted_v": 13.471,
+              "monitor_v": 16.848,
+              "monitor_disagreement": null
+            },
+            {
+              "t_s": 12.56,
+              "source_v": null,
+              "source_a": null,
+              "decided_on_v": 26.941200000000002,
+              "ramp_v_s": null,
+              "predicted_v": 26.941,
+              "monitor_v": 30.958199999999998,
+              "monitor_disagreement": null
+            },
+            {
+              "t_s": 13.09,
+              "source_v": null,
+              "source_a": null,
+              "decided_on_v": 53.26068,
+              "ramp_v_s": 31.48,
+              "predicted_v": 113.071,
+              "monitor_v": 58.336200000000005,
+              "monitor_disagreement": 0.09529581672633554
+            },
+            {
+              "t_s": 13.63,
+              "source_v": null,
+              "source_a": null,
+              "decided_on_v": 66.3168,
+              "ramp_v_s": 34.43,
+              "predicted_v": 131.727,
+              "monitor_v": 72.0252,
+              "monitor_disagreement": 0.08607773595830917
+            }
+          ]
+        },
+        "publishing": {
+          "module": "infrastructure.capacitor_charging",
+          "variant": "default",
+          "operation": "publishing",
+          "outcome": "summarized",
+          "sample_count": 38,
+          "peak_source_voltage_v": null,
+          "peak_decided_voltage_v": 776.52828,
+          "timed_out": false,
+          "display": {
+            "menu_checked": true,
+            "menu_was_open": false,
+            "menu_closed": false
+          },
+          "screenshot": "screenshot.bmp",
+          "charging_record": "charging.csv",
+          "samples": [
+            {
+              "t_s": -200.0,
+              "source_v": 0.0,
+              "bt_v": 0.0,
+              "cd_v": 0.0
+            },
+            {
+              "t_s": -199.8,
+              "source_v": 0.0,
+              "bt_v": 0.0,
+              "cd_v": 12.834
+            },
+            {
+              "t_s": -199.6,
+              "source_v": 11.532,
+              "bt_v": 0.0,
+              "cd_v": 12.834
+            },
+            {
+              "t_s": -199.4,
+              "source_v": 11.532,
+              "bt_v": 0.0,
+              "cd_v": 12.834
+            },
+            {
+              "t_s": -199.2,
+              "source_v": 23.064,
+              "bt_v": 11.11,
+              "cd_v": 38.502
+            }
+          ],
+          "preview_stride": 20,
+          "final_voltage_v": {
+            "source_v": -1060.944,
+            "bt_v": -1422.08,
+            "cd_v": 847.044
+          },
+          "record_point_count": 10000000,
+          "record_stride": 500
+        }
+      },
+      "infrastructure.toroidal_electric_field": {
+        "preparing": {
+          "module": "infrastructure.toroidal_electric_field",
+          "variant": "default",
+          "operation": "preparing",
+          "outcome": "ready",
+          "physical_actuation": false,
+          "observed_at": "2026-11-25T15:44:15.093672+00:00",
+          "short": false,
+          "charger": false,
+          "primary": false,
+          "voltage_v": -10.97941
+        },
+        "arming": {
+          "module": "infrastructure.toroidal_electric_field",
+          "variant": "default",
+          "operation": "arming",
+          "outcome": "requested",
+          "physical_actuation": false,
+          "observed_at": "2026-11-25T15:44:15.096049+00:00",
+          "requested_voltage_v": 320.0,
+          "requested_current_a": 2.0
+        },
+        "executing": {
+          "module": "infrastructure.toroidal_electric_field",
+          "variant": "default",
+          "operation": "executing",
+          "outcome": "charged_and_held",
+          "physical_actuation": true,
+          "observed_at": "2026-11-25T15:44:17.342783+00:00",
+          "primary_connected": true,
+          "target_voltage_v": 320.0,
+          "sample_count": 6,
+          "samples": [
+            {
+              "t_s": 4.8,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 1.24344
+            },
+            {
+              "t_s": 6.4,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 53.26068
+            },
+            {
+              "t_s": 8.0,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 104.44896
+            },
+            {
+              "t_s": 9.6,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 141.95940000000002
+            },
+            {
+              "t_s": 11.21,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 190.86804
+            },
+            {
+              "t_s": 12.81,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 250.13868000000002
+            }
+          ],
+          "disconnect_voltage_v": 261.95136,
+          "disconnect_t_s": 13.41,
+          "disconnect_check": {
+            "checked": true,
+            "waited_seconds": 2.5,
+            "bank_before_v": 300.51279999999997,
+            "bank_after_v": 300.30440000000004,
+            "node_before_v": 350.94811637475743,
+            "node_after_v": 381.73608,
+            "node_rise_v": 30.787963625242583,
+            "bank_rise_v": -0.20839999999992642,
+            "conclusive": true,
+            "disconnected": true
+          },
+          "display": {
+            "menu_checked": true,
+            "menu_was_open": false,
+            "menu_closed": false
+          },
+          "opened_under_load": false
+        },
+        "ready_for_trigger": {
+          "module": "infrastructure.toroidal_electric_field",
+          "variant": "default",
+          "operation": "ready_for_trigger",
+          "ready": true,
+          "physical_actuation": false,
+          "observed_at": "2026-11-25T15:45:03.323363+00:00",
+          "held_voltage_v": 300.51279999999997,
+          "charge_tolerance_fraction": 0.15,
+          "charge_tolerance_from": "discharge parameter",
+          "short_released": true,
+          "charger": false,
+          "primary": true,
+          "voltage_v": 261.95136,
+          "target_voltage_v": 320.0,
+          "voltage_measured_at_s": 13.41,
+          "voltage_source": "disconnect_from_shared_node",
+          "not_ready_because": []
+        },
+        "securing": {
+          "module": "infrastructure.toroidal_electric_field",
+          "variant": "default",
+          "operation": "securing",
+          "decided_on_v": 1.042,
+          "outcome": "secured",
+          "physical_actuation": true,
+          "observed_at": "2026-11-25T15:45:48.306403+00:00",
+          "voltage_before_v": null,
+          "short_released": false,
+          "charger": false,
+          "primary": false,
+          "voltage_v": null,
+          "quiescent": true,
+          "voltage_unreadable": {
+            "before": "HardwareError: infrastructure.toroidal_electric_field.monitor waveform read failed: Rigol CH4 cannot be read while the roll display is still acquiring (:TRIGger:STATus? -> 'RUN'). In ROLL this model never delivers the waveform data it promises; freeze the display first.",
+            "after": "HardwareError: infrastructure.toroidal_electric_field.monitor waveform read failed: Rigol CH4 cannot be read while the roll display is still acquiring (:TRIGger:STATus? -> 'RUN'). In ROLL this model never delivers the waveform data it promises; freeze the display first."
+          },
+          "lock_unavailable": null
+        },
+        "publishing": {
+          "module": "infrastructure.toroidal_electric_field",
+          "variant": "default",
+          "operation": "publishing",
+          "outcome": "summarized",
+          "sample_count": 6,
+          "peak_bank_voltage_v": 250.13868000000002,
+          "final_source_current_a": null,
+          "duration_s": 12.81
+        }
+      },
+      "infrastructure.toroidal_magnetic_field": {
+        "preparing": {
+          "module": "infrastructure.toroidal_magnetic_field",
+          "variant": "default",
+          "operation": "preparing",
+          "outcome": "ready",
+          "physical_actuation": false,
+          "observed_at": "2026-11-25T15:44:14.251691+00:00",
+          "short": false,
+          "charger": false,
+          "voltage_v": -0.043399
+        },
+        "arming": {
+          "module": "infrastructure.toroidal_magnetic_field",
+          "variant": "default",
+          "operation": "arming",
+          "outcome": "requested",
+          "physical_actuation": false,
+          "observed_at": "2026-11-25T15:44:15.097372+00:00",
+          "requested_voltage_v": 850.0,
+          "requested_current_a": 2.0
+        },
+        "executing": {
+          "module": "infrastructure.toroidal_magnetic_field",
+          "variant": "default",
+          "operation": "executing",
+          "outcome": "charged_and_held",
+          "physical_actuation": true,
+          "observed_at": "2026-11-25T15:44:17.113354+00:00",
+          "held_for_trigger": true,
+          "target_voltage_v": 850.0,
+          "sample_count": 15,
+          "samples": [
+            {
+              "t_s": 8.8,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 1.24344
+            },
+            {
+              "t_s": 10.41,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 53.26068
+            },
+            {
+              "t_s": 12.01,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 104.44896
+            },
+            {
+              "t_s": 13.61,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 141.95940000000002
+            },
+            {
+              "t_s": 15.21,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 190.86804
+            },
+            {
+              "t_s": 16.81,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 250.13868000000002
+            },
+            {
+              "t_s": 18.41,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 284.95500000000004
+            },
+            {
+              "t_s": 20.01,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 284.95500000000004
+            },
+            {
+              "t_s": 21.61,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 284.95500000000004
+            },
+            {
+              "t_s": 23.21,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 381.73608
+            },
+            {
+              "t_s": 24.81,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 420.90444
+            },
+            {
+              "t_s": 26.42,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 496.13256000000007
+            },
+            {
+              "t_s": 28.02,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 567.63036
+            },
+            {
+              "t_s": 29.62,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 635.60508
+            },
+            {
+              "t_s": 31.22,
+              "source_v": null,
+              "source_a": null,
+              "bank_v": 700.26396
+            }
+          ],
+          "disconnect_voltage_v": 761.607,
+          "disconnect_t_s": 32.02,
+          "disconnect_check": {
+            "checked": true,
+            "waited_seconds": 6.0,
+            "bank_before_v": 802.77288,
+            "bank_after_v": 804.24316,
+            "node_before_v": 866.5114737287532,
+            "node_after_v": 866.5114737287532,
+            "node_rise_v": 0.0,
+            "bank_rise_v": 1.4702800000000025,
+            "conclusive": false,
+            "reason": "the node rose only 0.00 V, so following it would have proved nothing either way"
+          },
+          "display": {
+            "menu_checked": true,
+            "menu_was_open": false,
+            "menu_closed": false
+          },
+          "opened_under_load": false
+        },
+        "ready_for_trigger": {
+          "module": "infrastructure.toroidal_magnetic_field",
+          "variant": "default",
+          "operation": "ready_for_trigger",
+          "ready": true,
+          "physical_actuation": false,
+          "observed_at": "2026-11-25T15:45:02.486485+00:00",
+          "held_voltage_v": 804.4532,
+          "charge_tolerance_fraction": 0.15,
+          "charge_tolerance_from": "discharge parameter",
+          "short_released": true,
+          "charger": false,
+          "voltage_v": 761.607,
+          "target_voltage_v": 850.0,
+          "voltage_measured_at_s": 32.02,
+          "voltage_source": "disconnect_from_shared_node",
+          "not_ready_because": []
+        },
+        "securing": {
+          "module": "infrastructure.toroidal_magnetic_field",
+          "variant": "default",
+          "operation": "securing",
+          "decided_on_v": 1.26024,
+          "outcome": "secured",
+          "physical_actuation": true,
+          "observed_at": "2026-11-25T15:45:41.009149+00:00",
+          "voltage_before_v": null,
+          "short_released": false,
+          "charger": false,
+          "voltage_v": null,
+          "quiescent": true,
+          "voltage_unreadable": {
+            "before": "HardwareError: infrastructure.toroidal_magnetic_field.monitor waveform read failed: Rigol CH3 cannot be read while the roll display is still acquiring (:TRIGger:STATus? -> 'RUN'). In ROLL this model never delivers the waveform data it promises; freeze the display first.",
+            "after": "HardwareError: infrastructure.toroidal_magnetic_field.monitor waveform read failed: Rigol CH3 cannot be read while the roll display is still acquiring (:TRIGger:STATus? -> 'RUN'). In ROLL this model never delivers the waveform data it promises; freeze the display first."
+          },
+          "lock_unavailable": null
+        },
+        "publishing": {
+          "module": "infrastructure.toroidal_magnetic_field",
+          "variant": "default",
+          "operation": "publishing",
+          "outcome": "summarized",
+          "sample_count": 15,
+          "peak_bank_voltage_v": 700.26396,
+          "final_source_current_a": null,
+          "duration_s": 31.22
+        }
+      },
+      "infrastructure.working_gas": {
+        "preparing": {
+          "module": "infrastructure.working_gas",
+          "variant": "default",
+          "operation": "preparing",
+          "outcome": "ready",
+          "physical_actuation": false,
+          "observed_at": "2026-11-25T15:44:12.819615+00:00",
+          "role": "infrastructure.working_gas.pressure_regulator",
+          "mode": "FLOW",
+          "closed_during_preparing": false,
+          "pressure_before_mpa": 0.0389,
+          "requested_pressure_mpa": 12.0,
+          "vacuum": false,
+          "gas": "H2",
+          "maximum_pressure_mpa": 50.0,
+          "maximum_pressure_from": "setup"
+        },
+        "arming": {
+          "module": "infrastructure.working_gas",
+          "variant": "default",
+          "operation": "arming",
+          "outcome": "setpoint_written",
+          "physical_actuation": true,
+          "observed_at": "2026-11-25T15:44:15.839765+00:00",
+          "role": "infrastructure.working_gas.pressure_regulator",
+          "mode": "PRESS",
+          "requested_pressure_mpa": 12.0,
+          "setpoint_confirmed_mpa": 12.0,
+          "gas": "H2"
+        },
+        "ready_for_trigger": {
+          "module": "infrastructure.working_gas",
+          "variant": "default",
+          "operation": "ready_for_trigger",
+          "ready": true,
+          "physical_actuation": false,
+          "observed_at": "2026-11-25T15:45:01.225110+00:00",
+          "requested_pressure_mpa": 12.0,
+          "pressure_predischarge_mpa": 11.5,
+          "difference_mpa": -0.5,
+          "tolerance_mpa": 2.0,
+          "tolerance_from": "module default",
+          "gas": "H2"
+        },
+        "securing": {
+          "module": "infrastructure.working_gas",
+          "variant": "default",
+          "operation": "securing",
+          "outcome": "valve_closed",
+          "physical_actuation": true,
+          "observed_at": "2026-11-25T15:45:37.022003+00:00",
+          "role": "infrastructure.working_gas.pressure_regulator",
+          "mode_after": "FLOW",
+          "closed_verified": true,
+          "pressure_after_mpa": 4.47
+        }
+      },
+      "infrastructure.position_stabilization": {
+        "arming": {
+          "module": "infrastructure.position_stabilization",
+          "variant": "default",
+          "step": "get_ready_the_discharge",
+          "outcome": "loaded",
+          "observed_at": "2026-11-25T15:44:16.222501+00:00",
+          "physical_actuation": true,
+          "settings": {
+            "main_switch": "on",
+            "radial_switch": "on",
+            "radial_waveform": "1000,0;4000,0;15000,0;40000,16;50000,16;65000,0",
+            "vertical_switch": "on",
+            "vertical_waveform": "1000,0;8000,0;40000,-16;50000,-16;65000,0"
+          },
+          "engaged": true,
+          "loaded": {
+            "radial": {
+              "channel": 1,
+              "times_us": [
+                1000,
+                4000,
+                15000,
+                40000,
+                50000,
+                65000
+              ],
+              "values": [
+                0,
+                0,
+                0,
+                16,
+                16,
+                0
+              ],
+              "max": 16,
+              "points": 641,
+              "burst_delay": "0.001000"
+            },
+            "vertical": {
+              "channel": 2,
+              "times_us": [
+                1000,
+                8000,
+                40000,
+                50000,
+                65000
+              ],
+              "values": [
+                0,
+                0,
+                -16,
+                -16,
+                0
+              ],
+              "max": 16,
+              "points": 641,
+              "burst_delay": "0.001000"
+            }
+          }
+        },
+        "collecting": {
+          "module": "infrastructure.position_stabilization",
+          "variant": "default",
+          "step": "arm",
+          "outcome": "armed",
+          "observed_at": "2026-11-25T15:45:03.430721+00:00",
+          "physical_actuation": true,
+          "sent": {
+            "vertical": [
+              ":OUTP1 ON",
+              ":OUTP2 ON"
+            ],
+            "radial": [
+              ":OUTP1 ON",
+              ":OUTP2 ON"
+            ]
+          },
+          "scopes": {
+            "armed": [
+              "infrastructure.position_stabilization.radial_scope",
+              "infrastructure.position_stabilization.vertical_scope"
+            ]
+          }
+        },
+        "securing": {
+          "module": "infrastructure.position_stabilization",
+          "variant": "default",
+          "step": "secure",
+          "outcome": "secured",
+          "observed_at": "2026-11-25T15:45:37.067053+00:00",
+          "physical_actuation": true,
+          "done": [
+            "stabilization_off",
+            "vertical_outputs_off",
+            "stabilization_off_after_vertical",
+            "radial_outputs_off",
+            "stabilization_off_after_radial"
+          ]
+        },
+        "publishing": {
+          "module": "infrastructure.position_stabilization",
+          "variant": "default",
+          "step": "post_discharge_analysis",
+          "outcome": "secured",
+          "observed_at": "2026-11-25T15:45:49.745982+00:00",
+          "physical_actuation": true,
+          "done": [
+            "stabilization_off",
+            "vertical_outputs_off",
+            "stabilization_off_after_vertical",
+            "radial_outputs_off",
+            "stabilization_off_after_radial"
+          ]
+        }
+      },
+      "infrastructure.current_stabilization": {
+        "arming": {
+          "module": "infrastructure.current_stabilization",
+          "variant": "default",
+          "step": "get_ready_the_discharge",
+          "outcome": "loaded",
+          "observed_at": "2026-11-25T15:44:16.704012+00:00",
+          "physical_actuation": true,
+          "settings": {
+            "main_switch": "on",
+            "waveform": "1000,0;18000,0;20000,1;22000,3;24000,5;33000,14;55000,14;65000,0"
+          },
+          "engaged": true,
+          "loaded": {
+            "channel": 1,
+            "times_us": [
+              1000,
+              18000,
+              20000,
+              22000,
+              24000,
+              33000,
+              55000,
+              65000
+            ],
+            "values": [
+              0,
+              0,
+              1,
+              3,
+              5,
+              14,
+              14,
+              0
+            ],
+            "max": 14,
+            "points": 641,
+            "burst_delay": "0.001000"
+          }
+        },
+        "collecting": {
+          "module": "infrastructure.current_stabilization",
+          "variant": "default",
+          "step": "arm",
+          "outcome": "armed",
+          "observed_at": "2026-11-25T15:45:03.405590+00:00",
+          "physical_actuation": true,
+          "scopes": {
+            "armed": [
+              "infrastructure.current_stabilization.scope"
+            ]
+          }
+        },
+        "securing": {
+          "module": "infrastructure.current_stabilization",
+          "variant": "default",
+          "step": "secure",
+          "outcome": "secured",
+          "observed_at": "2026-11-25T15:45:36.913290+00:00",
+          "physical_actuation": true,
+          "done": [
+            "stabilization_off",
+            "output_off"
+          ]
+        },
+        "publishing": {
+          "module": "infrastructure.current_stabilization",
+          "variant": "default",
+          "step": "post_discharge_analysis",
+          "outcome": "output_off",
+          "observed_at": "2026-11-25T15:45:48.328907+00:00",
+          "physical_actuation": true
+        }
+      },
+      "diagnostics.basic_diagnostics_training_courses": {
+        "collecting": {
+          "module": "diagnostics.basic_diagnostics_training_courses",
+          "variant": "default",
+          "step": "arm",
+          "outcome": "armed",
+          "observed_at": "2026-11-25T15:45:03.403931+00:00",
+          "physical_actuation": false
+        },
+        "publishing": {
+          "module": "diagnostics.basic_diagnostics_training_courses",
+          "variant": "default",
+          "step": "acquire",
+          "outcome": "failed",
+          "observed_at": "2026-11-25T15:45:53.333185+00:00",
+          "physical_actuation": false,
+          "error": "diagnostics.basic_diagnostics_training_courses.rigol_mso5204_b acquisition_state failed: timed out",
+          "files": {}
+        }
+      }
+    }
+  }
+}

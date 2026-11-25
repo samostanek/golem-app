@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">GOLEM Widget</string>
+    <string name="app_name">GOLEM</string>
     <string name="widget_name">GOLEM latest shot</string>
     <string name="widget_description">Latest GOLEM tokamak discharge</string>
 </resources>

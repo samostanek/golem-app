@@ -1,8 +1,7 @@
-package app.golemwidget
+package app.golem.widget
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
@@ -54,6 +53,13 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import java.util.Locale
+import app.golem.MainActivity
+import app.golem.R
+import app.golem.core.GolemApi
+import app.golem.core.Sample
+import app.golem.core.ShotStatus
+import app.golem.plot.PlotRenderer
+import app.golem.plot.Series
 
 object WidgetKeys {
     val NUMBER = intPreferencesKey("number")
@@ -140,7 +146,9 @@ private fun Content(prefs: Preferences) {
     val muted = GlanceTheme.colors.onSurfaceVariant
 
     val open = if (number != null) {
-        actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GolemApi.shotPageUrl(number))))
+        actionStartActivity(
+            Intent(Intent.ACTION_VIEW, MainActivity.shotUri(number)).setPackage(context.packageName),
+        )
     } else {
         actionRunCallback<RefreshCallback>()
     }

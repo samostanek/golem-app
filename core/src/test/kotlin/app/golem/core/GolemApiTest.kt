@@ -1,4 +1,4 @@
-package app.golemwidget
+package app.golem.core
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
