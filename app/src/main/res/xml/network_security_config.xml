@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  golem.fjfi.cvut.cz chains to "HARICA TLS RSA Root CA 2021", which older Android
+  releases (and JDK 17) don't ship. Trust it in addition to the system store,
+  for this host only. Cleartext stays disabled.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">golem.fjfi.cvut.cz</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/harica_tls_rsa_root_2021" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

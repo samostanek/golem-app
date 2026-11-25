@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simple torus-like icon: two concentric rings on a dark disc. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#1F2A44"
+        android:pathData="M24,2a22,22 0,1 1,0 44a22,22 0,1 1,0 -44z" />
+    <path
+        android:strokeColor="#FF8A3D"
+        android:strokeWidth="5"
+        android:fillColor="#00000000"
+        android:pathData="M24,10a14,14 0,1 1,0 28a14,14 0,1 1,0 -28z" />
+    <path
+        android:strokeColor="#FFD08A"
+        android:strokeWidth="1.5"
+        android:fillColor="#00000000"
+        android:pathData="M24,17a7,7 0,1 1,0 14a7,7 0,1 1,0 -14z" />
+</vector>

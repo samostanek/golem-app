@@ -1,0 +1,128 @@
+package app.golemwidget
+
+import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.getAppWidgetState
+import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.state.PreferencesGlanceStateDefinition
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import java.util.concurrent.TimeUnit
+
+/** Fetches the latest shot and pushes it into every placed widget's Glance state. */
+class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        val api = GolemApi()
+        val shot = try {
+            api.latestShot()
+        } catch (e: Exception) {
+            null
+        }
+        val ids = GlanceAppWidgetManager(applicationContext).getGlanceIds(GolemWidget::class.java)
+        if (ids.isEmpty()) return Result.success()
+
+        // Traces only change with the shot number, so fetch them once per shot.
+        // Ip is required for the plot; U_loop is drawn when available.
+        val traceShot = getAppWidgetState<Preferences>(applicationContext, PreferencesGlanceStateDefinition, ids.first())[WidgetKeys.TRACE_SHOT]
+        val needTrace = shot != null && traceShot != shot.number
+        suspend fun traceOrNull(signal: String) = try {
+            api.trace(shot!!.number, signal, shot.tStartMs, shot.tEndMs)
+        } catch (e: Exception) {
+            null
+        }
+        val (trace, uLoopTrace) = if (needTrace) {
+            coroutineScope {
+                val ip = async { traceOrNull("Ip") }
+                val ul = async { traceOrNull("U_loop") }
+                ip.await() to ul.await()
+            }
+        } else {
+            null to null
+        }
+
+        for (id in ids) {
+            updateAppWidgetState(applicationContext, PreferencesGlanceStateDefinition, id) { prefs ->
+                prefs.toMutablePreferences().apply {
+                    if (shot != null) writeShot(shot) else this[WidgetKeys.STALE] = true
+                    if (trace != null) {
+                        this[WidgetKeys.TRACE] = GolemApi.encode(trace)
+                        if (uLoopTrace != null) this[WidgetKeys.TRACE_ULOOP] = GolemApi.encode(uLoopTrace)
+                        else remove(WidgetKeys.TRACE_ULOOP)
+                        this[WidgetKeys.TRACE_SHOT] = shot!!.number
+                    } else if (needTrace) {
+                        // New shot without a trace (yet): drop the old shot's plot, retry next run.
+                        remove(WidgetKeys.TRACE)
+                        remove(WidgetKeys.TRACE_ULOOP)
+                        remove(WidgetKeys.TRACE_SHOT)
+                    }
+                    this[WidgetKeys.REFRESHING] = false
+                }
+            }
+            GolemWidget().update(applicationContext, id)
+        }
+        return Result.success()
+    }
+
+    companion object {
+        private const val PERIODIC = "golem-periodic"
+        private const val NOW = "golem-now"
+
+        private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+        fun schedulePeriodic(context: Context) {
+            val req = PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(network)
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
+        }
+
+        fun refreshNow(context: Context) {
+            val req = OneTimeWorkRequestBuilder<RefreshWorker>().setConstraints(network).build()
+            WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, req)
+        }
+
+        fun cancelAll(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
+        }
+    }
+}
+
+private fun MutablePreferences.writeShot(s: Shot) {
+    this[WidgetKeys.NUMBER] = s.number
+    this[WidgetKeys.STATUS] = s.status.name
+    this[WidgetKeys.STALE] = false
+    this[WidgetKeys.FETCHED_AT] = System.currentTimeMillis()
+    fun <T> put(key: Preferences.Key<T>, v: T?) {
+        if (v == null) remove(key) else this[key] = v
+    }
+    put(WidgetKeys.TIME, s.timeMillis)
+    put(WidgetKeys.COMMENT, s.comment)
+    put(WidgetKeys.IP_MAX, s.ipMaxKA)
+    put(WidgetKeys.DURATION, s.durationMs)
+    put(WidgetKeys.BT, s.btT)
+    put(WidgetKeys.ULOOP, s.uLoopV)
+    put(WidgetKeys.T_START, s.tStartMs)
+    put(WidgetKeys.T_END, s.tEndMs)
+    put(WidgetKeys.FLAT_START, s.flatStartMs)
+    put(WidgetKeys.FLAT_END, s.flatEndMs)
+    put(WidgetKeys.NE, s.neMean)
+    put(WidgetKeys.GAS, s.gas)
+    put(WidgetKeys.PRESSURE, s.pressureMPa)
+    put(WidgetKeys.U_BT, s.uBtV)
+    put(WidgetKeys.U_CD, s.uCdV)
+    put(WidgetKeys.T_BT, s.tBtUs)
+    put(WidgetKeys.T_CD, s.tCdUs)
+}
