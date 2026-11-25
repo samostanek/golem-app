@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,7 +82,7 @@ fun ShotScreen(n: Int, repo: ShotRepository, nav: Nav) {
         PullToRefreshBox(
             isRefreshing = false,
             onRefresh = { refresh++ },
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.padding(padding).clipToBounds(), // hide the resting spinner under the top bar
         ) {
             FullScreenLoaded(page, onRetry = { refresh++ }) {
                 ShotContent((page as Load.Ok).value, repo, nav)

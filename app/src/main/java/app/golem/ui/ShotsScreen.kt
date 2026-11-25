@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,7 +62,7 @@ fun ShotsScreen(repo: ShotRepository, nav: Nav) {
             )
         },
     ) { padding ->
-        PullToRefreshBox(isRefreshing = false, onRefresh = { refresh++ }, modifier = Modifier.padding(padding)) {
+        PullToRefreshBox(isRefreshing = false, onRefresh = { refresh++ }, modifier = Modifier.padding(padding).clipToBounds()) {
             FullScreenLoaded(latest, onRetry = { refresh++ }) {
                 val top = (latest as Load.Ok).value
                 LazyColumn(Modifier.fillMaxSize()) {
@@ -157,7 +158,7 @@ fun LatestScreen(repo: ShotRepository, nav: Nav, onAddWidget: (() -> Unit)?) {
             )
         },
     ) { padding ->
-        PullToRefreshBox(isRefreshing = false, onRefresh = { refresh++ }, modifier = Modifier.padding(padding)) {
+        PullToRefreshBox(isRefreshing = false, onRefresh = { refresh++ }, modifier = Modifier.padding(padding).clipToBounds()) {
             FullScreenLoaded(page, onRetry = { refresh++ }) {
                 ShotContent((page as Load.Ok).value, repo, nav)
             }
