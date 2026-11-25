@@ -29,7 +29,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.golem.core.CsvSource
+import app.golem.core.SignalSource
 import app.golem.core.Sample
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
@@ -39,13 +39,13 @@ import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
 
-/** One curve: a value column of a CSV source. */
+/** One curve: a value column of a source (a CSV on the server, or series in memory). */
 class PlotTrace(
     val key: String,
     val label: String,
     val unit: String?,
     val color: Color,
-    val source: CsvSource,
+    val source: SignalSource,
     val column: Int,
 )
 
@@ -77,6 +77,9 @@ fun InteractivePlot(
     state: PlotState,
     modifier: Modifier = Modifier,
     marks: List<Float> = emptyList(),
+    timeUnit: String = "ms",
+    /** One vertical scale for all traces (same unit and similar size), drawn on the left. */
+    sharedScale: Boolean = false,
 ) {
     val overview = remember { mutableStateMapOf<String, List<Sample>>() }
     val detail = remember { mutableStateMapOf<String, Pair<ClosedFloatingPointRange<Float>, List<Sample>>>() }
@@ -162,7 +165,7 @@ fun InteractivePlot(
                 }
                 tick += step
             }
-            val msLabel = textMeasurer.measure("ms", labelStyle)
+            val msLabel = textMeasurer.measure(timeUnit, labelStyle)
             drawText(msLabel, topLeft = Offset(size.width - msLabel.size.width, top + plot.height + 4.dp.toPx() + msLabel.size.height))
 
             // Marks (e.g. plasma start/end).
@@ -170,17 +173,24 @@ fun InteractivePlot(
                 drawLine(axisColor, Offset(x(m), top), Offset(x(m), top + plot.height), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
             }
 
+            val shown = traces.map { visible(overview[it.key].orEmpty(), detail[it.key], v) }
+            val all = shown.filter { it.size >= 2 }.flatten()
             traces.forEachIndexed { i, t ->
-                val samples = visible(overview[t.key].orEmpty(), detail[t.key], v)
+                val samples = shown[i]
                 if (samples.size < 2) return@forEachIndexed
-                var lo = samples.minOf { it.v }
-                var hi = samples.maxOf { it.v }
+                val range = if (sharedScale) all else samples
+                var lo = range.minOf { it.v }
+                var hi = range.maxOf { it.v }
                 if (hi - lo < 1e-12f) { lo -= 1f; hi += 1f }
                 val pad = (hi - lo) * 0.06f
                 lo -= pad; hi += pad
                 fun y(value: Float) = top + plot.height - (value - lo) / (hi - lo) * plot.height
 
-                if (i < 2) yAxis(textMeasurer, TextStyle(fontSize = 10.sp, color = t.color), lo, hi, ::y, if (i == 0) 0f else size.width - right + 4.dp.toPx(), if (i == 0) left - 4.dp.toPx() else size.width, i == 0)
+                if (sharedScale) {
+                    if (i == 0) yAxis(textMeasurer, labelStyle, lo, hi, ::y, 0f, left - 4.dp.toPx(), true)
+                } else if (i < 2) {
+                    yAxis(textMeasurer, TextStyle(fontSize = 10.sp, color = t.color), lo, hi, ::y, if (i == 0) 0f else size.width - right + 4.dp.toPx(), if (i == 0) left - 4.dp.toPx() else size.width, i == 0)
+                }
                 if (lo < 0 && hi > 0 && i == 0) drawLine(axisColor.copy(alpha = 0.6f), Offset(left, y(0f)), Offset(left + plot.width, y(0f)), 1f)
 
                 val path = Path()
@@ -191,7 +201,7 @@ fun InteractivePlot(
             // Cursor and readout.
             state.cursor?.takeIf { it in v }?.let { c ->
                 drawLine(onSurface, Offset(x(c), top), Offset(x(c), top + plot.height), 1.dp.toPx())
-                val lines = listOf("t = ${fmtTick(c, step / 10)} ms" to onSurface) + traces.mapNotNull { t ->
+                val lines = listOf("t = ${fmtTick(c, step / 10)} $timeUnit" to onSurface) + traces.mapNotNull { t ->
                     val s = nearest(visible(overview[t.key].orEmpty(), detail[t.key], v), c) ?: return@mapNotNull null
                     "${t.label} = ${fmtValue(s.v)}${t.unit?.let { " $it" } ?: ""}" to t.color
                 }

@@ -12,6 +12,7 @@ Personal sideload build. The work is done in milestones:
 | M2 data | ✅ | Interactive plots (pinch-zoom/pan, denser rows on zoom, cursor readout, overlays, column picker), viewers for images/HTML/notebooks/PDF, offline cache with size display and clearing, favourites, custom handlers for basic diagnostics, plasma detection and interferometry |
 | M3 live | ✅ | Live monitor over SSH (status, discharge phase, event log, chamber charts, background operations, remote queue) with a fixed read-only command allowlist, jump host, host-key trust on first use, encrypted password; public `/live` fallback; Conductor log on shot and module pages |
 | M4 background | ✅ | Notifications for session started, every new shot and module errors (each switchable; error rules chosen in Settings); 15-minute background check; foreground watcher while a shift/session is open |
+| More modules | ✅ | Plots of the series Conductor records (e.g. capacitor charging, bank voltages, the DAS preview), programmed waveforms plotted with linear interpolation, Conductor's scope screenshots in Figures, a machine setup card (requested → reached) on the shot page |
 
 ## Layout
 
@@ -71,6 +72,27 @@ For shot `N`, the module list merges two trees on `https://golem.fjfi.cvut.cz/sh
 
 A module Conductor adds tomorrow shows up with its steps, errors, settings, quantities, results,
 signals, logs and files, without an app update.
+
+### Conductor's own data (`EvidenceSeries`, `MachineSetupReader`)
+
+Also without per-module code, a module page shows:
+
+- **Recorded by Conductor:** every array of at least 3 records with a time key (`t_s`, `t_ms`,
+  `t_us`, `time_s`, …) anywhere in a step record becomes a plot. Units come from a sibling
+  `signal_units`/`units` object, else from the column suffix (`bank_v` → V, `ramp_v_s` → V/s).
+  The card shows up to four columns of the commonest unit, on one scale when their sizes are
+  similar, and fits the scale to the data when it stays far from zero. Records nested deeper (for
+  example one per bank disconnect) are listed as rows. Tap for the interactive plot with a chip per
+  column.
+- **Programmed waveforms:** any string `"t,v;t,v;…"` in the settings or step records. Times are
+  taken as µs (as Conductor's `loaded.times_us` shows) and plotted in ms; values between set
+  points are interpolated linearly, so the cursor reads the programmed value at any time.
+- **Figures:** images Conductor saved for the module (e.g. a scope's `screenshot.bmp`).
+
+The shot page's **Machine setup** card reads the infrastructure modules: bank voltage requested →
+held (with the charge tolerance), the charger, working gas requested → before the shot, the
+stabilization switches and waveforms, and the trigger sequence on a time line. Fields that are
+missing are left out, so older or newer records give fewer lines rather than errors.
 
 ## Data access notes
 

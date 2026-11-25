@@ -58,7 +58,9 @@ import app.golem.plot.TracePlot
 import java.time.Duration
 
 /** Everything the shot page needs, loaded together. */
-class ShotPage(val shot: Shot, val manifest: DischargeManifest?, val modules: List<ModuleInfo>)
+class ShotPage(val shot: Shot, val manifest: DischargeManifest?, val modules: List<ModuleInfo>) {
+    val setup: app.golem.core.MachineSetup? by lazy { manifest?.let(app.golem.core.MachineSetupReader::read)?.takeIf { !it.isEmpty } }
+}
 
 suspend fun loadShotPage(repo: ShotRepository, n: Int, refresh: Boolean): ShotPage =
     ShotPage(repo.shot(n, refresh), repo.manifest(n), repo.modules(n, refresh))
@@ -105,6 +107,7 @@ fun ShotContent(page: ShotPage, repo: ShotRepository, nav: Nav, header: LazyList
         item { SummaryCard(page.shot) }
         item { ShotPlotCard(page.shot, repo) { nav.plot(listOf("Ip", "U_loop").map { "$n/Diagnostics/BasicDiagnostics/Results/$it.csv" }) } }
         page.manifest?.let { m -> item { ConductorCard(m) } }
+        page.setup?.let { setup -> item(key = "machine-setup") { MachineSetupCard(setup) { id -> nav.module(n, id) } } }
         page.modules.groupBy { it.category }.forEach { (category, modules) ->
             item(key = "cat-$category") { SectionTitle(category) }
             items(modules, key = { it.id }) { m -> ModuleRow(m) { nav.module(n, m.id) } }

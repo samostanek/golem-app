@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.golem.core.DischargeManifest
+import app.golem.core.EvidenceSeries
 import app.golem.core.ErrorRules
 import app.golem.core.FileKind
 import app.golem.core.ModuleContents
@@ -101,20 +102,54 @@ fun ModuleScreen(n: Int, id: String, repo: ShotRepository, nav: Nav) {
                     stderr?.takeIf { (it.sizeBytes ?: 1) > 0 }?.let { repo.api.text(it.path)?.let(ErrorRules::hasTraceback) } ?: false
                 }
                 val handler = remember(m.id) { ModuleHandlers.forModule(m) }
+                val series = remember(m.id) { EvidenceSeries.find(m.phases, m.parameters) }
+                val recorded = series.filter { !it.isWaveform }
+                val waveforms = series.filter { it.isWaveform }
+                val shot = rememberLoad(n) { repo.shot(n) }
+                val plasma = (shot as? Load.Ok)?.value.let { it?.tStartMs to it?.tEndMs }
+                // Screenshots Conductor saved (scopes, displays) join the analysis figures.
+                val conductorImages = m.conductorFiles.filter { it.kind == FileKind.IMAGE }
                 LazyColumn(Modifier.fillMaxWidth()) {
                     item { HeaderCard(n, m, (traceback as? Load.Ok)?.value == true) }
                     if (handler != null && contents is Load.Ok) item(key = "custom") {
                         handler.Cards(ModuleContext(n, m, contents.value, repo, nav))
                     }
+                    if (recorded.isNotEmpty()) {
+                        item { SectionTitle("Recorded by Conductor") }
+                        items(recorded.filter { it.isTopLevel }, key = { "series-" + it.id }) { set ->
+                            SeriesCard(set, { nav.series(n, m.id, set.id) }, if (set.timeUnit == "ms") plasma else null to null)
+                        }
+                        // Nested records (e.g. one per disconnect) as compact rows.
+                        items(recorded.filter { !it.isTopLevel }, key = { "series-" + it.id }) { set ->
+                            ListItem(
+                                headlineContent = { Text(set.title) },
+                                supportingContent = {
+                                    Text("${set.mainColumns.first().samples.size} points · " + set.columns.joinToString { it.name + (it.unit?.let { u -> " [$u]" } ?: "") })
+                                },
+                                leadingContent = { Icon(Icons.AutoMirrored.Filled.ShowChart, null) },
+                                modifier = Modifier.clickable { nav.series(n, m.id, set.id) },
+                            )
+                        }
+                    }
                     if (m.parameters.isNotEmpty()) {
                         item { SectionTitle("Requested settings") }
                         items(m.parameters) { (k, v) ->
                             val q = m.quantity(k)
-                            QuantityRow(q?.description?.let { "$k — $it" } ?: k, v + (q?.unit?.let { " $it" } ?: ""))
+                            val points = EvidenceSeries.parseWaveform(v)?.size
+                            QuantityRow(
+                                q?.description?.let { "$k — $it" } ?: k,
+                                if (points != null) "$points set points, plotted below" else v + (q?.unit?.let { " $it" } ?: ""),
+                            )
+                        }
+                    }
+                    if (waveforms.isNotEmpty()) {
+                        item { SectionTitle("Programmed waveforms") }
+                        items(waveforms, key = { "series-" + it.id }) { set ->
+                            SeriesCard(set, { nav.series(n, m.id, set.id) }, plasma)
                         }
                     }
                     when (contents) {
-                        is Load.Ok -> contentsSection(contents.value, nav, handler)
+                        is Load.Ok -> contentsSection(contents.value, nav, handler, conductorImages)
                         Load.Loading -> if (m.analysisDir != null) item { Loaded(contents) {} }
                         is Load.Err -> item { Loaded(contents) {} }
                     }
@@ -122,9 +157,11 @@ fun ModuleScreen(n: Int, id: String, repo: ShotRepository, nav: Nav) {
                         item { SectionTitle("Conductor steps") }
                         items(m.phases, key = { "phase-${it.name}" }) { PhaseRow(it) }
                     }
-                    if (m.conductorFiles.isNotEmpty()) {
+                    if (contents !is Load.Ok && conductorImages.isNotEmpty()) figures(conductorImages, nav)
+                    val files = m.conductorFiles - conductorImages.toSet()
+                    if (files.isNotEmpty()) {
                         item { SectionTitle("Conductor files") }
-                        items(m.conductorFiles, key = { "cf-" + it.path }) { FileRow(it, nav) }
+                        items(files, key = { "cf-" + it.path }) { FileRow(it, nav) }
                     }
                     val measured = m.quantities.filter { it.section == "discharge" }
                     if (measured.isNotEmpty()) {
@@ -199,7 +236,7 @@ private fun HeaderCard(n: Int, m: ModuleInfo, traceback: Boolean) {
     }
 }
 
-private fun LazyListScope.contentsSection(c: ModuleContents, nav: Nav, handler: ModuleHandler?) {
+private fun LazyListScope.contentsSection(c: ModuleContents, nav: Nav, handler: ModuleHandler?, extraImages: List<RemoteFile>) {
     if (c.results.isNotEmpty()) {
         item { SectionTitle("Results") }
         items(c.results, key = { "res-" + it.file.path }) { r ->
@@ -207,22 +244,7 @@ private fun LazyListScope.contentsSection(c: ModuleContents, nav: Nav, handler: 
             QuantityRow(r.quantity?.description?.let { "${r.name} — $it" } ?: r.name, r.value + (unit?.let { " $it" } ?: ""))
         }
     }
-    if (c.images.isNotEmpty()) {
-        item { SectionTitle("Figures") }
-        item {
-            LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(c.images, key = { "img-" + it.path }) { f ->
-                    Column(Modifier.width(140.dp).clickable { nav.file(f) }) {
-                        AsyncImage(
-                            model = f.url, contentDescription = f.name, contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(140.dp, 105.dp).background(Color.White, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)),
-                        )
-                        Text(f.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
-    }
+    figures(extraImages + c.images, nav)
     fun group(title: String, files: List<RemoteFile>) {
         if (files.isEmpty()) return
         item { SectionTitle(title) }
@@ -234,6 +256,25 @@ private fun LazyListScope.contentsSection(c: ModuleContents, nav: Nav, handler: 
     group("Notebooks", c.notebooks)
     group("Other files", c.other)
     group("Subfolders", c.folders)
+}
+
+/** A row of image thumbnails; tapping one opens the image viewer. */
+private fun LazyListScope.figures(images: List<RemoteFile>, nav: Nav) {
+    if (images.isEmpty()) return
+    item { SectionTitle("Figures") }
+    item(key = "figures") {
+        LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(images, key = { "img-" + it.path }) { f ->
+                Column(Modifier.width(140.dp).clickable { nav.file(f) }) {
+                    AsyncImage(
+                        model = f.url, contentDescription = f.name, contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(140.dp, 105.dp).background(Color.White, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)),
+                    )
+                    Text(f.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }
 
 @Composable

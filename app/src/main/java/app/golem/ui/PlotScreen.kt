@@ -70,7 +70,7 @@ fun PlotScreen(initialPaths: List<String>, repo: ShotRepository, nav: Nav) {
     for (p in paths) {
         androidx.compose.runtime.LaunchedEffect(p) { if (p !in sources) sources[p] = runCatching { repo.csv(p) }.getOrNull() }
     }
-    val palette = palette()
+    val palette = plotPalette()
     val traces = paths.flatMap { p ->
         val src = sources[p] ?: return@flatMap emptyList()
         (selected[p] ?: setOf(0)).sorted().mapNotNull { c ->
@@ -169,7 +169,7 @@ fun PlotScreen(initialPaths: List<String>, repo: ShotRepository, nav: Nav) {
 }
 
 @Composable
-private fun palette(): List<Color> = listOf(
+internal fun plotPalette(): List<Color> = listOf(
     MaterialTheme.colorScheme.primary,
     MaterialTheme.colorScheme.tertiary,
     MaterialTheme.colorScheme.error,

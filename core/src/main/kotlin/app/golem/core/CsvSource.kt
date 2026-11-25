@@ -21,14 +21,14 @@ class CsvSource private constructor(
     private val fetch: Fetcher,
     val path: String,
     /** Names of the value columns (from the header, else "value" / "column N"). */
-    val columns: List<String>,
-    val tFirst: Float,
-    val tLast: Float,
+    override val columns: List<String>,
+    override val tFirst: Float,
+    override val tLast: Float,
     private val total: Long,
     private val chunk: Long,
     private val anchors: List<Pair<Long, Float>>,
     private val rows: List<FloatArray>?,
-) {
+) : SignalSource {
     /** Time between rows, estimated from the first rows. */
     var rowSpacing = 0.001f
         private set
@@ -37,7 +37,7 @@ class CsvSource private constructor(
      * Samples of value column [column] in [lo]..[hi] (clipped to the record): every row if
      * the window holds at most [FULL_RES_FACTOR]·[n] rows, else about [n] evenly spaced rows.
      */
-    suspend fun window(lo: Float = tFirst, hi: Float = tLast, column: Int = 0, n: Int = SAMPLES): List<Sample> = coroutineScope {
+    override suspend fun window(lo: Float, hi: Float, column: Int, n: Int): List<Sample> = coroutineScope {
         val a = lo.coerceIn(tFirst, tLast)
         val b = hi.coerceIn(tFirst, tLast)
         if (b <= a) return@coroutineScope emptyList()

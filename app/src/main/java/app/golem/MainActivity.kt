@@ -120,6 +120,7 @@ private object Routes {
     const val FOLDER = "folder?path={path}"
     const val TEXT = "text?path={path}"
     const val PLOT = "plot?paths={paths}"
+    const val SERIES = "series?n={n}&module={module}&id={id}"
     const val IMAGE = "image?path={path}"
     const val HTML = "html?path={path}"
     const val NOTEBOOK = "notebook?path={path}"
@@ -141,6 +142,7 @@ private fun AppNav(nav: NavHostController, repo: app.golem.data.ShotRepository, 
             module = { n, id -> nav.navigate("module/$n/${Uri.encode(id)}") },
             folder = { path -> nav.navigate("folder?path=${Uri.encode(path)}") },
             plot = { paths -> nav.navigate("plot?paths=${Uri.encode(paths.joinToString("|"))}") },
+            series = { n, module, id -> nav.navigate("series?n=$n&module=${Uri.encode(module)}&id=${Uri.encode(id)}") },
             live = { nav.navigate(Routes.LIVE) },
             sshSettings = { nav.navigate(Routes.SSH) },
             file = { f ->
@@ -201,6 +203,12 @@ private fun AppNav(nav: NavHostController, repo: app.golem.data.ShotRepository, 
                 composable(Routes.FOLDER) { FolderScreen(it.arguments?.getString("path").orEmpty(), repo, actions) }
                 composable(Routes.TEXT) { TextScreen(it.arguments?.getString("path").orEmpty(), repo, actions) }
                 composable(Routes.PLOT) { PlotScreen(it.arguments?.getString("paths").orEmpty().split('|').filter(String::isNotEmpty), repo, actions) }
+                composable(Routes.SERIES) {
+                    val a = it.arguments
+                    app.golem.ui.SeriesPlotScreen(
+                        a?.getString("n")?.toIntOrNull() ?: 0, a?.getString("module").orEmpty(), a?.getString("id").orEmpty(), repo, actions,
+                    )
+                }
                 composable(Routes.IMAGE) { ImageScreen(it.arguments?.getString("path").orEmpty(), actions) }
                 composable(Routes.HTML) { HtmlScreen(it.arguments?.getString("path").orEmpty(), actions) }
                 composable(Routes.NOTEBOOK) { NotebookScreen(it.arguments?.getString("path").orEmpty(), repo, actions) }
