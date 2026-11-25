@@ -50,11 +50,52 @@ class LiveTest {
 
     @Test fun noSessionNoShift() {
         val s = LiveParsers.status("@@shift\n@@session\n@@hold\nmaintenance\n@@process\n@@locks\n@@workflow\n@@end\n")
-        assertNull(s.shift)
+        // tG removes shift.json when no shift is open: an empty section means "no shift".
+        assertEquals(LiveParsers.NO_SHIFT, s.shift)
+        assertFalse(s.shift!!.isOpen)
         assertNull(s.session)
         assertEquals("maintenance", s.hold)
         assertNull(s.dischargeProcess)
         assertNull(s.phase)
+    }
+
+    /** What tG returned on 2026-11-25 with no shift open (shape of the real output). */
+    @Test fun realIdleOutput() {
+        val s = LiveParsers.status(
+            """
+            @@shift
+
+            @@session
+
+            @@hold
+            Shutdown 2026-11-25T18:13:59+01:00
+
+            @@process
+
+            @@locks
+
+            @@workflow
+            WORKFLOW: PUBLISHING — each module summarizing its record
+            WORKFLOW: Shot 55074 published: /tG/database/operation
+            WORKFLOW: Discharge complete.
+
+            @@end
+            """.trimIndent(),
+        )
+        assertFalse(s.shift!!.isOpen)
+        assertNull(s.session)
+        assertEquals("Shutdown", s.holdReason)
+        assertEquals(java.time.Instant.parse("2026-11-25T17:13:59Z"), s.holdSince)
+        // Old pane contents with no discharge running: no phase.
+        assertEquals(3, s.workflow.size)
+        assertNull(s.phase)
+        assertNull(LiveParsers.progress(s, emptyList()))
+    }
+
+    @Test fun holdWithoutTimestamp() {
+        val s = LiveParsers.status("@@hold\nmaintenance by Vojta\n@@end\n")
+        assertEquals("maintenance by Vojta", s.holdReason)
+        assertNull(s.holdSince)
     }
 
     @Test fun operationsSnapshot() {

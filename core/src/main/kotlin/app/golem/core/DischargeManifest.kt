@@ -19,7 +19,14 @@ data class Quantity(
     val latex: String?,
     val description: String?,
     val unit: String?,
-)
+) {
+    /** [unit] for display: none for dimensionless quantities (Conductor writes "1"). */
+    val displayUnit: String? get() = unit?.trim()?.takeIf { it.isNotEmpty() && it.lowercase() !in DIMENSIONLESS }
+
+    private companion object {
+        val DIMENSIONLESS = setOf("1", "-", "none", "dimensionless", "n/a")
+    }
+}
 
 /** A device role a module binds to (from `plan.modules[].roles`). */
 data class Role(

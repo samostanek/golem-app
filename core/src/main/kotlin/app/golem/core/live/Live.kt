@@ -58,9 +58,23 @@ data class LiveStatus(
     /** Last WORKFLOW/ABORT lines of the tmux "shot" pane. */
     val workflow: List<String>,
 ) {
-    /** e.g. "ARMING" from "WORKFLOW: ARMING …". */
+    /**
+     * e.g. "ARMING" from "WORKFLOW: ARMING …", only while a discharge process runs: otherwise the
+     * tmux pane still shows an earlier discharge (seen on tG: lines of a shot 27 shots back).
+     */
     val phase: String?
-        get() = workflow.lastOrNull()?.substringAfter("WORKFLOW:", "")?.trim()?.takeIf { it.isNotEmpty() }
+        get() = if (dischargeProcess == null) null
+        else workflow.lastOrNull()?.substringAfter("WORKFLOW:", "")?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** The hold reason without its trailing timestamp ("Shutdown 2026-11-25T18:13:59+01:00" → "Shutdown"). */
+    val holdReason: String? get() = hold?.let { h -> HOLD_TIME.find(h)?.let { h.substring(0, it.range.first).trim().ifEmpty { null } } ?: h }
+
+    /** When the hold was set, if its text ends with a timestamp. */
+    val holdSince: Instant? get() = hold?.let { HOLD_TIME.find(it)?.value?.trim() }?.let(LiveParsers::instant)
+
+    private companion object {
+        val HOLD_TIME = Regex("""\s*\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)\s*$""")
+    }
 }
 
 data class QueueRequest(
@@ -118,11 +132,14 @@ object LiveParsers {
     private fun JsonObject.s(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
     private fun lines(s: String?): List<String> = s?.lines()?.map { it.trimEnd() }?.filter { it.isNotBlank() }.orEmpty()
 
+    /** tG has no shift record: no shift is open. */
+    val NO_SHIFT = ShiftInfo(null, "none", null, null)
+
     fun status(text: String): LiveStatus {
         val sec = sections(text)
         val shift = obj(sec["shift"])?.let {
             ShiftInfo(it.s("number")?.toIntOrNull(), it.s("status"), instant(it.s("opened_at")), instant(it.s("closed_at")))
-        }
+        } ?: if ("shift" in sec) NO_SHIFT else null // tG removes shift.json when no shift is open
         val session = obj(sec["session"])?.let {
             val setup = (it["setup_document"] as? JsonObject)?.s("name") ?: it.s("setup")
                 ?: (it["setup"] as? JsonObject)?.let { o -> o.s("name") ?: o.s("id") }

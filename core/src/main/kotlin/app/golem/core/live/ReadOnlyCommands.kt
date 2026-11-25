@@ -99,6 +99,9 @@ object ReadOnlyCommands {
         """,
     )
 
+    /** One-shot commands Settings may run to show their raw output. */
+    val runnable: List<ReadOnlyCommand> = listOf(STATUS, OPERATIONS)
+
     /** For display in Settings. */
     val all: List<ReadOnlyCommand> = listOf(STATUS, EVENTS, SAMPLES, OPERATIONS, shiftEventsTemplate("<shift>"))
 }

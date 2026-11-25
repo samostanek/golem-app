@@ -207,4 +207,10 @@ class CatalogTest {
         assertEquals("Radiometer ECE", ModuleCatalog.humanize("RadiometerECE"))
         assertEquals("Basic diagnostics 4 train courses", ModuleCatalog.humanize("BasicDiagnostics4TrainCourses"))
     }
+
+    @Test fun dimensionlessUnitsAreHidden() {
+        assertNull(Quantity("hold_for_trigger", "parameters", null, null, "1").displayUnit)
+        assertEquals("V", Quantity("voltage_v", "parameters", null, null, "V").displayUnit)
+        assertNull(Quantity("x", "parameters", null, null, " ").displayUnit)
+    }
 }

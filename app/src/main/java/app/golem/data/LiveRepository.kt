@@ -6,6 +6,7 @@ import app.golem.core.live.LiveParsers
 import app.golem.core.live.LiveStatus
 import app.golem.core.live.Operations
 import app.golem.core.live.PublicLive
+import app.golem.core.live.ReadOnlyCommand
 import app.golem.core.live.ReadOnlyCommands
 import app.golem.core.live.ShiftEvent
 import app.golem.core.live.ShiftInfo
@@ -46,6 +47,12 @@ data class LiveState(
     val samples: List<ChamberSample> = emptyList(),
     val operations: Operations? = null,
     val updatedAt: Instant? = null,
+    /**
+     * Over SSH with no shift open, tG has no live event log or samples; the public page still
+     * shows the last shift, so the Events and Chamber tabs show that instead (kept apart from
+     * [events] so nothing mistakes it for live data).
+     */
+    val previousShift: PublicLive? = null,
 ) {
     val shift: ShiftInfo? get() = status?.shift ?: publicShift
     val progress: DischargeProgress? get() = LiveParsers.progress(status, events)
@@ -150,6 +157,16 @@ class LiveRepository(
         }
         launch {
             while (isActive) {
+                val known = _state.value.status != null
+                val idle = _state.value.status?.shift == LiveParsers.NO_SHIFT && _state.value.events.isEmpty()
+                val previous = if (idle) runCatching { fetchPublic() }.getOrNull() else null
+                _state.update { it.copy(previousShift = previous) }
+                // Until the first status arrives we don't know whether a shift is open.
+                delay(if (known) 60_000 else 2_000)
+            }
+        }
+        launch {
+            while (isActive) {
                 val ops = LiveParsers.operations(c.exec(ReadOnlyCommands.OPERATIONS))
                 _state.update { it.copy(operations = ops) }
                 delay(30_000)
@@ -193,6 +210,24 @@ class LiveRepository(
      * Events of shift [shift] over SSH (null if SSH isn't set up or fails). Uses the live
      * connection when there is one, else a short-lived one.
      */
+    /**
+     * The raw output of one non-streaming allowlisted command, for Settings → "Show output"
+     * (to see what tG really returns). Null without SSH settings.
+     */
+    suspend fun rawOutput(cmd: ReadOnlyCommand): Result<String>? {
+        require(!cmd.streaming) { "streaming commands have no single output" }
+        val config = settings.current().toConfig() ?: return null
+        return connectionMutex.withLock {
+            runCatching {
+                val live = connection?.takeIf { it.isConnected }
+                live?.exec(cmd) ?: SshConnection(config, settings.trustedSnapshot()).use { c ->
+                    c.connect()
+                    c.exec(cmd)
+                }
+            }
+        }
+    }
+
     suspend fun shiftEvents(shift: Int): Result<List<ShiftEvent>>? {
         val config = settings.current().toConfig() ?: return null
         return connectionMutex.withLock {

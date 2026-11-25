@@ -37,6 +37,13 @@ The app talks to tG only through `ReadOnlyCommands`: five fixed commands that re
 locks, or run a read-only SELECT. `SshConnection` accepts nothing else (the command type has a private
 constructor), and a unit test rejects redirections, `rm`, `flock`, `tmux attach/send-keys`, `Cn`, SQL writes and
 the queue's e-mail/IP columns. Settings → Live monitor lists every command verbatim.
+The status and operations commands there have a **Show output** button that runs them once and shows the raw
+text, to check what tG really returns when the parsers disagree with it.
+
+Seen on the real tG (2026-11-25): with no shift open, `shift.json` and `session.json` don't exist and there is no
+live event log or sample file. The app then reports "No shift open", shows the last shift's events and chamber
+samples from the public page (labelled as such), shows the hold as reason + time, and doesn't take a phase from
+the tmux `shot` pane, which still holds lines of an earlier discharge.
 
 Host keys are trusted on first use after you compare the fingerprint; a changed key is refused. Passwords are
 encrypted with an Android Keystore key. Without SSH, the live card and monitor read the public shift page

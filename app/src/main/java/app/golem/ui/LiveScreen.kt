@@ -134,7 +134,7 @@ fun LiveCard(state: LiveState, onOpen: () -> Unit) {
             state.status?.session?.let { s ->
                 Text("Session ${s.number ?: "—"}" + (s.setup?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            state.status?.hold?.let { Text("Discharge hold: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            state.status?.let { holdText(it, now) }?.let { Text("Discharge hold: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             state.samples.lastOrNull()?.channels?.firstOrNull()?.let { c ->
                 Text("${channelLabel(c.name)}: ${fmtChannel(c)}", style = MaterialTheme.typography.bodySmall)
             }
@@ -197,12 +197,30 @@ fun LiveScreen(nav: Nav, openSshSettings: () -> Unit) {
             }
             when (tab) {
                 0 -> StatusTab(state, nav)
-                1 -> EventsTab(state.events)
-                2 -> ChamberTab(state.samples)
+                1 -> {
+                    val prev = state.previousShift?.takeIf { state.events.isEmpty() }
+                    EventsTab(prev?.events ?: state.events, prev?.let { previousNote(it, "events") })
+                }
+                2 -> {
+                    val prev = state.previousShift?.takeIf { state.samples.isEmpty() }
+                    ChamberTab(prev?.samples ?: state.samples, prev?.let { previousNote(it, "chamber samples") })
+                }
                 else -> OperationsTab(state)
             }
         }
     }
+}
+
+/** Says that a tab shows the last (closed) shift from the public page. */
+private fun previousNote(p: app.golem.core.live.PublicLive, what: String): String =
+    "No shift is open, so tG has no live $what. Showing the last shift" +
+        (p.shiftNumber?.let { " ($it)" } ?: "") + " from the public page."
+
+/** "Shutdown · since 18:13 (3 h ago)", or the raw hold text if it has no timestamp. */
+private fun holdText(s: app.golem.core.live.LiveStatus, now: java.time.Instant): String? {
+    val reason = s.holdReason ?: return null
+    val since = s.holdSince ?: return reason
+    return "$reason · since ${clockTime(since)} (${ago(since, now)})"
 }
 
 @Composable
@@ -214,7 +232,8 @@ private fun StatusTab(state: LiveState, nav: Nav) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text("Shift", style = MaterialTheme.typography.titleSmall)
-                LabelValue("Number · status", "${shift?.number ?: "—"} · ${shift?.status ?: "—"}")
+                if (shift == null || shift.number == null && !shift.isOpen) Text("No shift open.", style = MaterialTheme.typography.bodyMedium)
+                else LabelValue("Number · status", "${shift.number ?: "—"} · ${shift.status ?: "—"}")
                 shift?.openedAt?.let { LabelValue("Opened", clockTime(it) + " (" + ago(it, now) + ")") }
                 shift?.closedAt?.let { LabelValue("Closed", clockTime(it)) }
             }
@@ -235,9 +254,13 @@ private fun StatusTab(state: LiveState, nav: Nav) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Discharge", style = MaterialTheme.typography.titleSmall)
                     LabelValue("Process", s.dischargeProcess?.let { "running" } ?: "none")
-                    LabelValue("Hold", s.hold ?: "none")
+                    LabelValue("Hold", holdText(s, now) ?: "none")
                     if (s.workflow.isNotEmpty()) {
-                        Text("Workflow (tmux 'shot')", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
+                        Text(
+                            if (s.dischargeProcess != null) "Workflow (tmux 'shot')"
+                            else "Last lines in tmux 'shot' (no discharge running, so these may be from an earlier shot)",
+                            style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp),
+                        )
                         Mono(s.workflow.joinToString("\n"))
                     }
                     if (s.locks.isNotEmpty()) {
@@ -263,7 +286,7 @@ private enum class EventFilter(val label: String, val test: (ShiftEvent) -> Bool
 }
 
 @Composable
-private fun EventsTab(events: List<ShiftEvent>) {
+private fun EventsTab(events: List<ShiftEvent>, note: String? = null) {
     var filter by rememberSaveable { mutableStateOf(EventFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
@@ -274,6 +297,7 @@ private fun EventsTab(events: List<ShiftEvent>) {
             query, { query = it }, singleLine = true, placeholder = { Text("Filter by text, e.g. a module") },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         )
+        note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
         val shown = events.asReversed().filter { filter.test(it) && (query.isBlank() || query.lowercase() in (it.kind + " " + it.summary).lowercase()) }
         if (shown.isEmpty()) Text("No events yet.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.fillMaxSize()) { items(shown, key = { "${it.sequence}-${it.kind}-${it.timestamp}" }) { EventRow(it) } }
@@ -305,11 +329,12 @@ fun EventRow(e: ShiftEvent) {
 }
 
 @Composable
-private fun ChamberTab(samples: List<ChamberSample>) {
+private fun ChamberTab(samples: List<ChamberSample>, note: String? = null) {
     if (samples.isEmpty()) {
-        Text("No chamber samples yet.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(note ?: "No chamber samples yet.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
+    note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) }
     val names = samples.last().channels.map { it.name }
     val palette = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.error, Color(0xFF2E7D32))
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

@@ -75,6 +75,8 @@ fun SshSettingsScreen(nav: Nav) {
     var result by remember { mutableStateOf<String?>(null) }
     var askTrust by remember { mutableStateOf<UntrustedHostKeyException?>(null) }
 
+    var output by remember { mutableStateOf<Pair<String, String?>?>(null) }
+
     fun test() {
         val f = form ?: return
         val config = f.toConfig() ?: run { result = "Fill in host, user and password first."; return }
@@ -174,10 +176,41 @@ fun SshSettingsScreen(nav: Nav) {
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(6.dp))
                             .horizontalScroll(rememberScrollState()).padding(8.dp),
                     )
+                    // One-shot commands can be run from here to see exactly what tG returns.
+                    if (cmd in ReadOnlyCommands.runnable) TextButton(
+                        onClick = {
+                            output = cmd.title to null
+                            scope.launch {
+                                val r = graph.live.rawOutput(cmd)
+                                output = cmd.title to (r?.fold({ it.ifBlank { "(no output)" } }, { "Failed: ${it.message ?: it::class.simpleName}" })
+                                    ?: "Set up and save the connection first.")
+                            }
+                        },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    ) { Text("Show output") }
                 }
             }
             Spacer(Modifier.padding(bottom = 32.dp))
         }
+    }
+
+    output?.let { (title, text) ->
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        AlertDialog(
+            onDismissRequest = { output = null },
+            title = { Text(title) },
+            text = {
+                if (text == null) Text("Running…") else Text(
+                    text,
+                    fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp, softWrap = false,
+                    modifier = Modifier.verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = { TextButton(onClick = { output = null }) { Text("Close") } },
+            dismissButton = {
+                if (text != null) TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(text)) }) { Text("Copy") }
+            },
+        )
     }
 
     askTrust?.let { e ->

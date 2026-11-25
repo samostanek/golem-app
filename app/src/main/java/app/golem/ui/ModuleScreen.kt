@@ -138,7 +138,7 @@ fun ModuleScreen(n: Int, id: String, repo: ShotRepository, nav: Nav) {
                             val points = EvidenceSeries.parseWaveform(v)?.size
                             QuantityRow(
                                 q?.description?.let { "$k — $it" } ?: k,
-                                if (points != null) "$points set points, plotted below" else v + (q?.unit?.let { " $it" } ?: ""),
+                                if (points != null) "$points set points, plotted below" else v + (q?.displayUnit?.let { " $it" } ?: ""),
                             )
                         }
                     }
@@ -167,7 +167,7 @@ fun ModuleScreen(n: Int, id: String, repo: ShotRepository, nav: Nav) {
                     if (measured.isNotEmpty()) {
                         item { SectionTitle("Measured quantities") }
                         items(measured, key = { "q-" + it.name }) { q ->
-                            QuantityRow(q.name + (q.unit?.let { " [$it]" } ?: ""), q.description ?: "")
+                            QuantityRow(q.name + (q.displayUnit?.let { " [$it]" } ?: ""), q.description ?: "")
                         }
                     }
                     if (m.roles.isNotEmpty()) {
@@ -240,7 +240,7 @@ private fun LazyListScope.contentsSection(c: ModuleContents, nav: Nav, handler: 
     if (c.results.isNotEmpty()) {
         item { SectionTitle("Results") }
         items(c.results, key = { "res-" + it.file.path }) { r ->
-            val unit = handler?.resultUnit(r.name) ?: r.quantity?.unit
+            val unit = handler?.resultUnit(r.name) ?: r.quantity?.displayUnit
             QuantityRow(r.quantity?.description?.let { "${r.name} — $it" } ?: r.name, r.value + (unit?.let { " $it" } ?: ""))
         }
     }
