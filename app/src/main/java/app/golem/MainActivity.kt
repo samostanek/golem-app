@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -42,7 +43,12 @@ import app.golem.ui.ModuleScreen
 import app.golem.ui.Nav
 import app.golem.ui.ShotScreen
 import app.golem.ui.ShotsScreen
-import app.golem.ui.SignalScreen
+import app.golem.ui.HtmlScreen
+import app.golem.ui.ImageScreen
+import app.golem.ui.NotebookScreen
+import app.golem.ui.PdfScreen
+import app.golem.ui.PlotScreen
+import app.golem.ui.SettingsScreen
 import app.golem.ui.TextScreen
 import app.golem.ui.openInBrowser
 import app.golem.widget.GolemWidgetReceiver
@@ -55,7 +61,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         RefreshWorker.schedulePeriodic(this)
-        val repo = AppGraph.get(this).shots
+        val graph = AppGraph.get(this)
+        coil.Coil.setImageLoader(graph.imageLoader)
+        val repo = graph.shots
         val awm = getSystemService(AppWidgetManager::class.java)
         val addWidget = if (awm?.isRequestPinAppWidgetSupported == true) {
             { awm.requestPinAppWidget(ComponentName(this, GolemWidgetReceiver::class.java), null, null); Unit }
@@ -87,7 +95,12 @@ private object Routes {
     const val MODULE = "module/{n}/{id}"
     const val FOLDER = "folder?path={path}"
     const val TEXT = "text?path={path}"
-    const val SIGNAL = "signal?path={path}"
+    const val PLOT = "plot?paths={paths}"
+    const val IMAGE = "image?path={path}"
+    const val HTML = "html?path={path}"
+    const val NOTEBOOK = "notebook?path={path}"
+    const val PDF = "pdf?path={path}"
+    const val SETTINGS = "settings"
 }
 
 @Composable
@@ -101,21 +114,30 @@ private fun AppNav(nav: NavHostController, repo: app.golem.data.ShotRepository, 
             replaceShot = { n -> if (n > 0) nav.navigate("shot/$n") { popUpTo(Routes.SHOT) { inclusive = true } } },
             module = { n, id -> nav.navigate("module/$n/${Uri.encode(id)}") },
             folder = { path -> nav.navigate("folder?path=${Uri.encode(path)}") },
+            plot = { paths -> nav.navigate("plot?paths=${Uri.encode(paths.joinToString("|"))}") },
             file = { f ->
-                when {
-                    f.kind == FileKind.DIRECTORY -> nav.navigate("folder?path=${Uri.encode(f.path)}")
-                    f.kind == FileKind.CSV -> nav.navigate("signal?path=${Uri.encode(f.path)}")
-                    f.kind.isText && (f.sizeBytes ?: 0) < 8L * 1024 * 1024 -> nav.navigate("text?path=${Uri.encode(f.path)}")
-                    else -> openInBrowser(context, f.url)
+                fun open(route: String) = nav.navigate("$route?path=${Uri.encode(f.path)}")
+                when (f.kind) {
+                    FileKind.DIRECTORY -> open("folder")
+                    FileKind.CSV -> nav.navigate("plot?paths=${Uri.encode(f.path)}")
+                    FileKind.IMAGE -> open("image")
+                    FileKind.HTML -> open("html")
+                    FileKind.NOTEBOOK -> open("notebook")
+                    FileKind.PDF -> open("pdf")
+                    else -> if (f.kind.isText && (f.sizeBytes ?: 0) < 8L * 1024 * 1024) open("text") else openInBrowser(context, f.url)
                 }
             },
         )
     }
-    val topLevel = entry?.destination?.route in setOf(Routes.LATEST, Routes.SHOTS)
+    val topLevel = entry?.destination?.route in setOf(Routes.LATEST, Routes.SHOTS, Routes.SETTINGS)
     Scaffold(
         bottomBar = {
             if (topLevel) NavigationBar {
-                listOf(Triple(Routes.LATEST, "Latest", Icons.Filled.Bolt), Triple(Routes.SHOTS, "Shots", Icons.AutoMirrored.Filled.List))
+                listOf(
+                    Triple(Routes.LATEST, "Latest", Icons.Filled.Bolt),
+                    Triple(Routes.SHOTS, "Shots", Icons.AutoMirrored.Filled.List),
+                    Triple(Routes.SETTINGS, "Settings", Icons.Filled.Settings),
+                )
                     .forEach { (route, label, icon) ->
                         NavigationBarItem(
                             selected = entry?.destination?.hierarchy?.any { it.route == route } == true,
@@ -135,7 +157,8 @@ private fun AppNav(nav: NavHostController, repo: app.golem.data.ShotRepository, 
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(bottom = if (topLevel) padding.calculateBottomPadding() else androidx.compose.ui.unit.Dp(0f))) {
             NavHost(nav, startDestination = Routes.LATEST) {
-                composable(Routes.LATEST) { LatestScreen(repo, actions, addWidget) }
+                composable(Routes.LATEST) { LatestScreen(repo, actions) }
+                composable(Routes.SETTINGS) { SettingsScreen(addWidget) }
                 composable(Routes.SHOTS) { ShotsScreen(repo, actions) }
                 composable(
                     Routes.SHOT,
@@ -147,7 +170,11 @@ private fun AppNav(nav: NavHostController, repo: app.golem.data.ShotRepository, 
                 }
                 composable(Routes.FOLDER) { FolderScreen(it.arguments?.getString("path").orEmpty(), repo, actions) }
                 composable(Routes.TEXT) { TextScreen(it.arguments?.getString("path").orEmpty(), repo, actions) }
-                composable(Routes.SIGNAL) { SignalScreen(it.arguments?.getString("path").orEmpty(), repo, actions) }
+                composable(Routes.PLOT) { PlotScreen(it.arguments?.getString("paths").orEmpty().split('|').filter(String::isNotEmpty), repo, actions) }
+                composable(Routes.IMAGE) { ImageScreen(it.arguments?.getString("path").orEmpty(), actions) }
+                composable(Routes.HTML) { HtmlScreen(it.arguments?.getString("path").orEmpty(), actions) }
+                composable(Routes.NOTEBOOK) { NotebookScreen(it.arguments?.getString("path").orEmpty(), repo, actions) }
+                composable(Routes.PDF) { PdfScreen(it.arguments?.getString("path").orEmpty(), actions) }
             }
         }
     }

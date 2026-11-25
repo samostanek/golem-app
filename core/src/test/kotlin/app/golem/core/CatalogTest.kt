@@ -158,6 +158,21 @@ class CatalogTest {
         assertTrue(c.folders.none { it.name == "Results" })
     }
 
+    @Test fun duplicateResultsAreShownOnce() {
+        val dir = "1/Diagnostics/Interferometry/"
+        val entries = listOf(DirEntry("ne_lav_max", false, null, 9), DirEntry("ne_lav_mean", false, null, 9), DirEntry("Results", true, null, null))
+        val results = listOf(DirEntry("ne_lav_max", false, null, 9), DirEntry("ne_lav_mean", false, null, 9))
+        val values = mapOf(
+            dir + "ne_lav_max" to "5.78e18", dir + "Results/ne_lav_max" to "5.78e18",
+            dir + "ne_lav_mean" to "1.6e18", dir + "Results/ne_lav_mean" to "1.7e18",
+        )
+        val c = ModuleContents.group(
+            dir, entries + DirEntry("ne_lav.csv", false, null, 2600000), results + DirEntry("ne_lav.csv", false, null, 2600000), values, null,
+        )
+        assertEquals(listOf("ne_lav_max", "ne_lav_mean", "Results/ne_lav_mean"), c.results.map { it.name })
+        assertEquals(listOf(dir + "Results/ne_lav.csv"), c.signals.map { it.path })
+    }
+
     @Test fun tracebackRule() {
         assertTrue(ErrorRules.hasTraceback(fixture("fastcameras-stderr.log")))
         assertFalse(ErrorRules.hasTraceback("[NbConvertApp] Converting notebook x.ipynb to html\n[NbConvertApp] Writing 1234 bytes"))

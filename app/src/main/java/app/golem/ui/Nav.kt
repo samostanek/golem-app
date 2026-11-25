@@ -10,6 +10,8 @@ class Nav(
     val replaceShot: (Int) -> Unit,
     val module: (shot: Int, id: String) -> Unit,
     val folder: (path: String) -> Unit,
+    /** Interactive plot of one or more CSV files (paths below shotdir/). */
+    val plot: (paths: List<String>) -> Unit,
     /** Opens a file with the best in-app viewer, or the browser. */
     val file: (RemoteFile) -> Unit,
 )

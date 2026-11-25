@@ -37,6 +37,40 @@ class AppGraph private constructor(context: Context) {
         .build()
 
     val api = GolemApi(fetch = ::fetch)
+    val favourites = Favourites(context)
+    private val downloads = File(context.cacheDir, "downloads")
+
+    /** Images go through the same client: shared disk cache and HARICA trust. */
+    val imageLoader: coil.ImageLoader = coil.ImageLoader.Builder(context)
+        .okHttpClient(http)
+        .components { add(coil.decode.SvgDecoder.Factory()) }
+        .crossfade(true)
+        .build()
+
+    /** Downloads a shot-server file (e.g. a PDF) to the cache folder; reuses an earlier copy. */
+    suspend fun download(path: String): File? = withContext(Dispatchers.IO) {
+        val file = File(downloads, path.replace('/', '_'))
+        if (file.length() > 0) return@withContext file
+        downloads.mkdirs()
+        http.newCall(Request.Builder().url(GolemApi.BASE + path).build()).execute().use { resp ->
+            if (resp.code == 404) return@withContext null
+            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} for $path")
+            val tmp = File(downloads, file.name + ".part")
+            resp.body!!.byteStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            tmp.renameTo(file)
+        }
+        file
+    }
+
+    /** Bytes used by the HTTP and download caches. */
+    fun cacheBytes(): Long = (http.cache?.size() ?: 0) + (downloads.listFiles()?.sumOf { it.length() } ?: 0)
+
+    fun clearCache() {
+        http.cache?.evictAll()
+        downloads.deleteRecursively()
+        imageLoader.memoryCache?.clear()
+        shots.clear()
+    }
     val shots = ShotRepository(api)
 
     /**
@@ -69,7 +103,7 @@ class AppGraph private constructor(context: Context) {
     }
 
     companion object {
-        private const val HTTP_CACHE_BYTES = 200L * 1024 * 1024
+        const val HTTP_CACHE_BYTES = 250L * 1024 * 1024
 
         @Volatile private var instance: AppGraph? = null
 
@@ -90,6 +124,11 @@ private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont 
 
 /** In-memory caches over [GolemApi], so navigating back and forth doesn't refetch. */
 class ShotRepository(val api: GolemApi) {
+    private val all get() = listOf(rows, shotSummaries, manifests, modules, contents, traces, listings, csvs)
+
+    /** Forgets everything held in memory (after the disk cache was cleared). */
+    fun clear() = all.forEach { it.clear() }
+
     private val rows = Lru<Int, ShotRow?>(1000)
     private val shotSummaries = Lru<Int, Shot>(50)
     private val manifests = Lru<Int, DischargeManifest?>(6)
@@ -97,6 +136,7 @@ class ShotRepository(val api: GolemApi) {
     private val contents = Lru<String, ModuleContents>(40)
     private val traces = Lru<String, List<Sample>?>(40)
     private val listings = Lru<String, List<DirEntry>?>(60)
+    private val csvs = Lru<String, app.golem.core.CsvSource?>(30)
 
     suspend fun latestNumber(): Int = api.latestNumber()
 
@@ -126,6 +166,9 @@ class ShotRepository(val api: GolemApi) {
 
     suspend fun sample(path: String): List<Sample>? = traces.getOrLoad(path) { api.sampleCsv(path, null, null) }
 
+    /** A CSV opened for windowed sampling (2 requests), kept so zooming doesn't reopen it. */
+    suspend fun csv(path: String): app.golem.core.CsvSource? = csvs.getOrLoad(path) { api.csv(path) }
+
     suspend fun listing(dir: String): List<DirEntry>? = listings.getOrLoad(dir) { api.listing(dir) }
 }
 
@@ -145,4 +188,5 @@ class Lru<K, V>(private val max: Int) {
     }
 
     fun remove(key: K) = synchronized(map) { map.remove(key) }
+    fun clear() = synchronized(map) { map.clear() }
 }

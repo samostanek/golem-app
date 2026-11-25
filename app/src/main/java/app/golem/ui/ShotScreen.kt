@@ -19,6 +19,12 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import app.golem.data.AppGraph
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -97,7 +103,7 @@ fun ShotContent(page: ShotPage, repo: ShotRepository, nav: Nav, header: LazyList
     LazyColumn(Modifier.fillMaxWidth()) {
         header()
         item { SummaryCard(page.shot) }
-        item { ShotPlotCard(page.shot, repo) }
+        item { ShotPlotCard(page.shot, repo) { nav.plot(listOf("Ip", "U_loop").map { "$n/Diagnostics/BasicDiagnostics/Results/$it.csv" }) } }
         page.manifest?.let { m -> item { ConductorCard(m) } }
         page.modules.groupBy { it.category }.forEach { (category, modules) ->
             item(key = "cat-$category") { SectionTitle(category) }
@@ -119,12 +125,25 @@ fun ShotContent(page: ShotPage, repo: ShotRepository, nav: Nav, header: LazyList
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SummaryCard(shot: Shot) {
+    val context = LocalContext.current
+    val favourites = remember { AppGraph.get(context).favourites }
+    val starred by remember { favourites.shots }.collectAsState(initial = emptySet())
+    val scope = rememberCoroutineScope()
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("#${shot.number}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(12.dp))
                 StatusBadge(shot.status)
+                Spacer(Modifier.weight(1f))
+                val on = shot.number in starred
+                IconButton(onClick = { scope.launch { favourites.toggle(shot.number) } }) {
+                    Icon(
+                        if (on) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        if (on) "Remove from favourites" else "Add to favourites",
+                        tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             shot.timeMillis?.let {
                 Text(
@@ -172,13 +191,13 @@ private fun Metric(label: String, value: String) {
 }
 
 @Composable
-private fun ShotPlotCard(shot: Shot, repo: ShotRepository) {
+private fun ShotPlotCard(shot: Shot, repo: ShotRepository, onOpen: () -> Unit) {
     val traces = rememberLoad(shot.number) {
         repo.trace(shot.number, "Ip", shot.tStartMs, shot.tEndMs) to repo.trace(shot.number, "U_loop", shot.tStartMs, shot.tEndMs)
     }
     val (ip, ul) = (traces as? Load.Ok)?.value ?: return
     if (ip == null || ip.size < 2) return
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clickable(onClick = onOpen)) {
         TracePlot(
             lines = listOfNotNull(
                 PlotLine("Ip", ip, MaterialTheme.colorScheme.primary, fill = true, strokeDp = 2f),

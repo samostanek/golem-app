@@ -58,6 +58,18 @@ import app.golem.core.ModuleStatus
 import app.golem.core.Phase
 import app.golem.core.RemoteFile
 import app.golem.data.ShotRepository
+import app.golem.modules.ModuleContext
+import app.golem.modules.ModuleHandler
+import app.golem.modules.ModuleHandlers
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -88,8 +100,12 @@ fun ModuleScreen(n: Int, id: String, repo: ShotRepository, nav: Nav) {
                 val traceback = rememberLoad(stderr?.path) {
                     stderr?.takeIf { (it.sizeBytes ?: 1) > 0 }?.let { repo.api.text(it.path)?.let(ErrorRules::hasTraceback) } ?: false
                 }
+                val handler = remember(m.id) { ModuleHandlers.forModule(m) }
                 LazyColumn(Modifier.fillMaxWidth()) {
                     item { HeaderCard(n, m, (traceback as? Load.Ok)?.value == true) }
+                    if (handler != null && contents is Load.Ok) item(key = "custom") {
+                        handler.Cards(ModuleContext(n, m, contents.value, repo, nav))
+                    }
                     if (m.parameters.isNotEmpty()) {
                         item { SectionTitle("Requested settings") }
                         items(m.parameters) { (k, v) ->
@@ -98,7 +114,7 @@ fun ModuleScreen(n: Int, id: String, repo: ShotRepository, nav: Nav) {
                         }
                     }
                     when (contents) {
-                        is Load.Ok -> contentsSection(contents.value, nav)
+                        is Load.Ok -> contentsSection(contents.value, nav, handler)
                         Load.Loading -> if (m.analysisDir != null) item { Loaded(contents) {} }
                         is Load.Err -> item { Loaded(contents) {} }
                     }
@@ -179,11 +195,28 @@ private fun HeaderCard(n: Int, m: ModuleInfo, traceback: Boolean) {
     }
 }
 
-private fun LazyListScope.contentsSection(c: ModuleContents, nav: Nav) {
+private fun LazyListScope.contentsSection(c: ModuleContents, nav: Nav, handler: ModuleHandler?) {
     if (c.results.isNotEmpty()) {
         item { SectionTitle("Results") }
         items(c.results, key = { "res-" + it.file.path }) { r ->
-            QuantityRow(r.quantity?.description?.let { "${r.name} — $it" } ?: r.name, r.value + (r.quantity?.unit?.let { " $it" } ?: ""))
+            val unit = handler?.resultUnit(r.name) ?: r.quantity?.unit
+            QuantityRow(r.quantity?.description?.let { "${r.name} — $it" } ?: r.name, r.value + (unit?.let { " $it" } ?: ""))
+        }
+    }
+    if (c.images.isNotEmpty()) {
+        item { SectionTitle("Figures") }
+        item {
+            LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(c.images, key = { "img-" + it.path }) { f ->
+                    Column(Modifier.width(140.dp).clickable { nav.file(f) }) {
+                        AsyncImage(
+                            model = f.url, contentDescription = f.name, contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(140.dp, 105.dp).background(Color.White, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)),
+                        )
+                        Text(f.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
         }
     }
     fun group(title: String, files: List<RemoteFile>) {
@@ -193,9 +226,8 @@ private fun LazyListScope.contentsSection(c: ModuleContents, nav: Nav) {
     }
     group("Signals", c.signals)
     group("Logs", c.logs)
-    group("Reports", c.reports)
+    group("Reports and documents", c.reports)
     group("Notebooks", c.notebooks)
-    group("Figures", c.images)
     group("Other files", c.other)
     group("Subfolders", c.folders)
 }

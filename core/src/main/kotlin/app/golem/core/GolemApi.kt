@@ -243,58 +243,14 @@ class GolemApi(
      * Samples any "t_ms,value" CSV below shotdir/ (a header row is skipped) the same way as
      * [trace]. With [tStartMs]/[tEndMs] null the whole record is sampled.
      */
-    suspend fun sampleCsv(path: String, tStartMs: Double?, tEndMs: Double?): List<Sample>? = coroutineScope {
-        val probe = fetch(path, "bytes=0-${CHUNK - 1},-$CHUNK") ?: return@coroutineScope null
-        val parts = multipartParts(probe)
-        if (parts == null || parts.size < 2 || parts[0].total == null) {
-            // Ranges ignored (whole file) or merged (tiny file): use what we got.
-            val all = parseCsv(probe.body)
-            if (all.size < 2) return@coroutineScope null
-            val (lo, hi) = window(all.first().t, all.last().t, tStartMs, tEndMs)
-            return@coroutineScope downsample(all.filter { it.t in lo..hi }, SAMPLES).takeIf { it.size >= 2 }
-        }
-        val total = parts[0].total!!
-        val tFirst = parseCsv(parts[0].text).firstOrNull()?.t
-        val tLast = parts[1].text.split('\n').lastOrNull { it.isNotBlank() }?.let(::parseLine)?.t
-        if (tFirst == null || tLast == null || tLast <= tFirst) return@coroutineScope null
-
-        // Byte offset ↔ time is only roughly linear (row length depends on number formatting,
-        // e.g. "-0.9996670000000001,0.0" vs "3.497,0.0142"), so calibrate with anchor rows.
-        val anchors = mutableListOf(0L to tFirst)
-        val anchorStarts = (1 until ANCHORS).map { it * total / ANCHORS }
-        fetch(path, rangesHeader(anchorStarts))?.let(::multipartParts)?.forEach { part ->
-            val start = part.start ?: return@forEach
-            val nl = part.text.indexOf('\n').takeIf { it >= 0 } ?: return@forEach
-            firstWholeLine(part.text)?.let { anchors += (start + nl + 1) to it.t }
-        }
-        anchors += total to tLast
-        anchors.sortBy { it.first }
-        fun offsetOf(t: Float): Long {
-            val i = anchors.indexOfFirst { it.second >= t }.let { if (it <= 0) 1 else it }.coerceAtMost(anchors.size - 1)
-            val (o0, t0) = anchors[i - 1]
-            val (o1, t1) = anchors[i]
-            val f = if (t1 > t0) ((t - t0) / (t1 - t0)).coerceIn(0f, 1f) else 0f
-            return (o0 + f * (o1 - o0)).toLong()
-        }
-
-        val (lo, hi) = window(tFirst, tLast, tStartMs, tEndMs)
-        // Start each range a few bytes early so its first whole row is at (not after) the target.
-        val offsets = (0 until SAMPLES).map { i ->
-            (offsetOf(lo + (hi - lo) * i / (SAMPLES - 1)) - CHUNK / 2).coerceIn(0, maxOf(0, total - CHUNK))
-        }.distinct()
-        val responses = offsets.chunked(MAX_RANGES).map { batch ->
-            async { fetch(path, rangesHeader(batch)) }
-        }.awaitAll()
-        val samples = responses.filterNotNull().flatMap { resp ->
-            val ps = multipartParts(resp)
-            when {
-                ps != null -> ps.mapNotNull { firstWholeLine(it.text) }
-                resp.partial -> listOfNotNull(firstWholeLine(resp.body))
-                else -> parseCsv(resp.body).filter { it.t in lo..hi }.let { downsample(it, SAMPLES) }
-            }
-        }.sortedBy { it.t }.distinctBy { it.t }
-        samples.takeIf { it.size >= 2 }
+    suspend fun sampleCsv(path: String, tStartMs: Double?, tEndMs: Double?): List<Sample>? {
+        val src = CsvSource.open(fetch, path) ?: return null
+        val (lo, hi) = window(src.tFirst, src.tLast, tStartMs, tEndMs)
+        return src.window(lo, hi, n = SAMPLES).takeIf { it.size >= 2 }
     }
+
+    /** Opens any CSV below shotdir/ for windowed sampling (interactive plots). */
+    suspend fun csv(path: String): CsvSource? = CsvSource.open(fetch, path)
 
     private suspend fun num(path: String): Double? = text(path)?.trim()?.toDoubleOrNull()
 
@@ -308,17 +264,11 @@ class GolemApi(
         private const val BASIC = "Diagnostics/BasicDiagnostics/Results"
         private const val DISCHARGE = "Operation/Discharge"
         private const val ANALYSIS_GRACE_MS = 3 * 60 * 60 * 1000L
-        /** Apache's default MaxRanges is 200; above that it answers with the whole file. */
-        const val MAX_RANGES = 199
-        /** Rows read to calibrate byte offset ↔ time. */
-        private const val ANCHORS = 32
+        const val MAX_RANGES = CsvSource.MAX_RANGES
         /** Samples per trace: two multi-range requests. */
-        const val SAMPLES = 2 * MAX_RANGES
-        private const val CHUNK = 112L
+        const val SAMPLES = CsvSource.SAMPLES
         private val PRAGUE: ZoneId = ZoneId.of("Europe/Prague")
         private val DATE = DateTimeFormatter.ofPattern("yy-MM-dd")
-        private val BOUNDARY = Regex("boundary=\"?([^\";]+)\"?")
-        private val CONTENT_RANGE = Regex("(?i)content-range:\\s*bytes\\s+(\\d+)-(\\d+)/(\\d+)")
 
         fun pragueToMillis(date: String?, time: String?): Long? = try {
             if (date == null || time == null) null
@@ -357,40 +307,12 @@ class GolemApi(
 
         fun parseCsv(body: String): List<Sample> = body.lineSequence().mapNotNull(::parseLine).toList()
 
-        /** One part of a multipart/byteranges body: its byte range start, the file size, its text. */
-        class Part(val start: Long?, val total: Long?, val text: String)
-
-        /** Splits a multipart/byteranges response into parts, or null if it isn't one. */
-        fun multipartParts(resp: Resp): List<Part>? {
-            val boundary = resp.contentType?.let { BOUNDARY.find(it)?.groupValues?.get(1) } ?: return null
-            return resp.body.split("--$boundary").mapNotNull { part ->
-                val sep = part.indexOf("\r\n\r\n").takeIf { it >= 0 } ?: return@mapNotNull null
-                val range = CONTENT_RANGE.find(part.substring(0, sep))?.groupValues
-                // Each part is followed by CRLF before the next delimiter; that CRLF isn't data.
-                Part(range?.get(1)?.toLong(), range?.get(3)?.toLong(), part.substring(sep + 4).removeSuffix("\r\n"))
-            }
-        }
-
-        /** The first complete row of a chunk that starts mid-row: the text between its 1st and 2nd '\n'. */
-        fun firstWholeLine(chunk: String): Sample? {
-            val lines = chunk.split('\n')
-            return if (lines.size >= 3) parseLine(lines[1]) else null
-        }
-
-        private fun rangesHeader(starts: List<Long>) = "bytes=" + starts.joinToString(",") { "$it-${it + CHUNK - 1}" }
-
         /** Plot window: [t_start − 2 ms, t_end + 5 ms] clipped to the record, else the whole record. */
         fun window(tFirst: Float, tLast: Float, tStartMs: Double?, tEndMs: Double?): Pair<Float, Float> {
             if (tStartMs == null || tEndMs == null || tEndMs <= tStartMs) return tFirst to tLast
             val lo = maxOf(tFirst, (tStartMs - 2).toFloat())
             val hi = minOf(tLast, (tEndMs + 5).toFloat())
             return if (hi - lo >= 1f) lo to hi else tFirst to tLast
-        }
-
-        fun downsample(samples: List<Sample>, n: Int): List<Sample> {
-            if (samples.size <= n) return samples
-            val step = samples.size.toDouble() / n
-            return (0 until n).map { samples[(it * step).toInt()] }
         }
 
         fun encode(samples: List<Sample>): String =

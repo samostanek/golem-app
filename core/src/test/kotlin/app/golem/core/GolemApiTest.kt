@@ -172,8 +172,8 @@ class GolemApiTest {
 
     @Test fun cutRowsAtChunkEndAreNotParsed() {
         // A chunk cut right after a row's start must not yield a truncated value.
-        assertNull(GolemApi.firstWholeLine("12,0.5\n13.001,0.51"))
-        assertEquals(Sample(13.001f, 0.51f), GolemApi.firstWholeLine("2,0.5\n13.001,0.51\n13.0"))
+        assertNull(CsvSource.firstWholeRow("12,0.5\n13.001,0.51"))
+        assertEquals(listOf(13.001f, 0.51f), CsvSource.firstWholeRow("2,0.5\n13.001,0.51\n13.0")!!.toList())
     }
 
     @Test fun encodeDecodeRoundTrip() {

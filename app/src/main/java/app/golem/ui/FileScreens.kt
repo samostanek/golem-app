@@ -14,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.WrapText
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,12 +38,10 @@ import app.golem.core.GolemApi
 import app.golem.core.RemoteFile
 import app.golem.core.stripAnsi
 import app.golem.data.ShotRepository
-import app.golem.plot.PlotLine
-import app.golem.plot.TracePlot
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FileScaffold(title: String, url: String, nav: Nav, actions: @Composable () -> Unit = {}, content: @Composable (Modifier) -> Unit) {
+fun FileScaffold(title: String, url: String, nav: Nav, actions: @Composable () -> Unit = {}, content: @Composable (Modifier) -> Unit) {
     val context = LocalContext.current
     Scaffold(
         topBar = {
@@ -110,32 +107,3 @@ fun TextScreen(path: String, repo: ShotRepository, nav: Nav) {
 }
 
 private const val TEXT_LIMIT = 512 * 1024
-
-/** Overview plot of a "t, value" CSV (the whole record). Interactive zoom comes in M2. */
-@Composable
-fun SignalScreen(path: String, repo: ShotRepository, nav: Nav) {
-    val samples = rememberLoad(path) { repo.sample(path) }
-    FileScaffold(path.substringAfterLast('/'), GolemApi.BASE + path, nav) { mod ->
-        Column(mod.fillMaxSize()) {
-            FullScreenLoaded(samples) {
-                val s = (samples as Load.Ok).value
-                if (s == null || s.size < 2) {
-                    Text("No plottable \"time, value\" rows in this file.", modifier = Modifier.padding(16.dp))
-                } else {
-                    Card(Modifier.fillMaxWidth().padding(16.dp)) {
-                        TracePlot(
-                            listOf(PlotLine(path.substringAfterLast('/').removeSuffix(".csv"), s, MaterialTheme.colorScheme.primary, strokeDp = 1.5f)),
-                            height = 260.dp,
-                            modifier = Modifier.padding(12.dp),
-                        )
-                    }
-                    Text(
-                        "${s.size} samples across the record, read with HTTP range requests.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-            }
-        }
-    }
-}

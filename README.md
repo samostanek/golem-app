@@ -8,8 +8,8 @@ Personal sideload build. The work is done in milestones:
 
 | Milestone | Status | Contents |
 |---|---|---|
-| M1 browse | ✅ | Latest dashboard, shot list, shot page, generic module pages, folder browser, text viewer, overview plots, widget |
-| M2 data | — | Interactive plots (zoom/pan, denser samples on zoom), in-app viewers (images, HTML, notebooks, PDF), cache cap, favourites, custom module handlers |
+| M1 browse | ✅ | Latest dashboard, shot list, shot page, generic module pages, folder browser, text viewer, widget |
+| M2 data | ✅ | Interactive plots (pinch-zoom/pan, denser rows on zoom, cursor readout, overlays, column picker), viewers for images/HTML/notebooks/PDF, offline cache with size display and clearing, favourites, custom handlers for basic diagnostics, plasma detection and interferometry |
 | M3 live | — | SSH live monitor of the running shift/session (fixed read-only command allowlist), public `/live` fallback, Conductor log on shot pages |
 | M4 background | — | Session/new-shot/module-error notifications, foreground watcher while a session is open |
 
@@ -19,7 +19,10 @@ Personal sideload build. The work is done in milestones:
   - `GolemApi`: shot summaries, folder listings, multi-range CSV sampling.
   - `DischargeManifest`: Conductor's `discharge.json`.
   - `ModuleCatalog`: generic module discovery.
+- `core/CsvSource`: windowed reading of any "t, v1, v2…" CSV. See "Data access notes".
+- `core/Notebook`: Jupyter notebook parser.
 - `app/`:
+  - `modules/`: custom module handlers (`ModuleHandler`). They are optional; add one to give a module its own cards and units.
   - `ui/`: Compose screens.
   - `data/`: OkHttp with a disk cache, and in-memory caches.
   - `plot/`: plot rendering.
@@ -54,8 +57,9 @@ signals, logs and files, without an app update.
 
 - `shotdir/0/shot_no` is the latest shot, published when the discharge completes. It is never read
   from the cache.
-- Signals are sampled with HTTP multi-range requests: about 400 rows out of a 1–2 MB CSV, about
-  85 kB in all. See `GolemApi.sampleCsv`.
+- Signals are sampled with HTTP multi-range requests: about 400 rows out of a 1–6 MB CSV, about
+  85 kB in all. When a plot is zoomed in far enough that the window holds ≤ 1600 rows, those rows
+  are read in one range at full resolution. See `CsvSource`.
 - The server's certificate chains to *HARICA TLS RSA Root CA 2021*, which older Android releases
   don't trust. The app bundles that root (`res/raw`) for `golem.fjfi.cvut.cz` only.
 

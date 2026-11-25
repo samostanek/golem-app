@@ -167,21 +167,34 @@ data class ModuleContents(
             module: ModuleInfo?,
         ): ModuleContents {
             fun file(base: String, e: DirEntry) = RemoteFile(e.name, base + e.name + if (e.isDir) "/" else "", e.sizeBytes, e.kind)
-            val all = entries.filter { !(it.isDir && it.name == "Results") }.map { file(dir, it) } +
+            val listed = entries.filter { !(it.isDir && it.name == "Results") }.map { file(dir, it) } +
                 results.map { file(dir + "Results/", it) }
+            // The same file published in the folder and in Results/ (same name and size) is listed once.
+            val all = listed.groupBy { if (it.kind == FileKind.SCALAR) it.path else it.name + "/" + it.sizeBytes }
+                .values.map { same -> same.firstOrNull { "/Results/" in it.path } ?: same.first() }
             val scalars = all.filter { it.kind == FileKind.SCALAR }
+            val read = scalars.mapNotNull { f ->
+                values[f.path]?.trim()?.takeIf { it.isNotEmpty() }?.let { ResultValue(f.name, it, f, module?.quantity(f.name)) }
+            }
+            // Some modules publish the same value both next to the notebook and in Results/:
+            // show it once; if the copies disagree, show both, labelled by folder.
+            val results = read.groupBy { it.name }.flatMap { (_, same) ->
+                when {
+                    same.size == 1 -> same
+                    same.map { it.value }.distinct().size == 1 -> listOf(same.firstOrNull { "/Results/" in it.file.path } ?: same.first())
+                    else -> same.map { r -> if ("/Results/" in r.file.path) r.copy(name = "Results/" + r.name) else r }
+                }
+            }
             return ModuleContents(
-                results = scalars.mapNotNull { f ->
-                    values[f.path]?.trim()?.takeIf { it.isNotEmpty() }?.let { ResultValue(f.name, it, f, module?.quantity(f.name)) }
-                },
+                results = results,
                 signals = all.filter { it.kind == FileKind.CSV },
                 logs = all.filter { it.kind == FileKind.LOG },
                 notebooks = all.filter { it.kind == FileKind.NOTEBOOK },
-                reports = all.filter { it.kind == FileKind.HTML },
+                reports = all.filter { it.kind == FileKind.HTML || it.kind == FileKind.PDF },
                 images = all.filter { it.kind == FileKind.IMAGE },
                 other = all.filter {
                     it.kind !in setOf(
-                        FileKind.SCALAR, FileKind.CSV, FileKind.LOG, FileKind.NOTEBOOK, FileKind.HTML, FileKind.IMAGE, FileKind.DIRECTORY,
+                        FileKind.SCALAR, FileKind.CSV, FileKind.LOG, FileKind.NOTEBOOK, FileKind.HTML, FileKind.PDF, FileKind.IMAGE, FileKind.DIRECTORY,
                     ) || (it.kind == FileKind.SCALAR && values[it.path].isNullOrBlank())
                 },
                 folders = all.filter { it.kind == FileKind.DIRECTORY },

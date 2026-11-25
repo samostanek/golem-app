@@ -11,11 +11,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.size
+import app.golem.data.AppGraph
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -50,6 +57,9 @@ import app.golem.data.ShotRepository
 fun ShotsScreen(repo: ShotRepository, nav: Nav) {
     var refresh by remember { mutableIntStateOf(0) }
     var jump by remember { mutableStateOf(false) }
+    var onlyFavourites by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val favourites by remember { AppGraph.get(context).favourites.shots }.collectAsState(initial = emptySet())
     val latest = rememberLoad("latest", refresh) { repo.latestNumber() }
     Scaffold(
         topBar = {
@@ -65,9 +75,30 @@ fun ShotsScreen(repo: ShotRepository, nav: Nav) {
         PullToRefreshBox(isRefreshing = false, onRefresh = { refresh++ }, modifier = Modifier.padding(padding).clipToBounds()) {
             FullScreenLoaded(latest, onRetry = { refresh++ }) {
                 val top = (latest as Load.Ok).value
-                LazyColumn(Modifier.fillMaxSize()) {
-                    // Shot numbers count down from the latest; rows load as they scroll into view.
-                    items(count = top, key = { top - it }) { i -> ShotListItem(top - i, repo, nav) }
+                Column {
+                    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !onlyFavourites, onClick = { onlyFavourites = false }, label = { Text("All") })
+                        FilterChip(
+                            selected = onlyFavourites, onClick = { onlyFavourites = true },
+                            label = { Text("Favourites (${favourites.size})") },
+                            leadingIcon = { Icon(Icons.Filled.Star, null, Modifier.size(18.dp)) },
+                        )
+                    }
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        if (onlyFavourites) {
+                            val list = favourites.sortedDescending()
+                            if (list.isEmpty()) item {
+                                Text(
+                                    "No favourites yet. Star a shot on its page to keep it here.",
+                                    Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            items(list, key = { "f$it" }) { n -> ShotListItem(n, repo, nav, sessions = false) }
+                        } else {
+                            // Shot numbers count down from the latest; rows load as they scroll into view.
+                            items(count = top, key = { top - it }) { i -> ShotListItem(top - i, repo, nav) }
+                        }
+                    }
                 }
             }
         }
@@ -76,14 +107,14 @@ fun ShotsScreen(repo: ShotRepository, nav: Nav) {
 }
 
 @Composable
-private fun ShotListItem(n: Int, repo: ShotRepository, nav: Nav) {
+private fun ShotListItem(n: Int, repo: ShotRepository, nav: Nav, sessions: Boolean = true) {
     val row = rememberLoad(n) { repo.row(n) }
     // A header starts each session: compare with the newer neighbour (cached, so cheap).
-    val newer = rememberLoad(n + 1) { repo.row(n + 1) }
+    val newer = rememberLoad(n + 1) { if (sessions) repo.row(n + 1) else null }
     val r = (row as? Load.Ok)?.value
     val newerSession = (newer as? Load.Ok)?.value?.sessionId
     Column {
-        if (r?.sessionId != null && r.sessionId != newerSession && newer is Load.Ok) {
+        if (sessions && r?.sessionId != null && r.sessionId != newerSession && newer is Load.Ok) {
             Text(
                 "Session from #${r.sessionId}" + (r.timeMillis?.let { " · " + absoluteTime(it).substringBefore(',') } ?: ""),
                 style = MaterialTheme.typography.titleSmall,
@@ -144,7 +175,7 @@ fun JumpDialog(onDismiss: () -> Unit, onGo: (Int) -> Unit) {
 /** The start screen: the latest shot (live monitoring joins it in M3). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LatestScreen(repo: ShotRepository, nav: Nav, onAddWidget: (() -> Unit)?) {
+fun LatestScreen(repo: ShotRepository, nav: Nav) {
     var refresh by remember { mutableIntStateOf(0) }
     val page = rememberLoad("latest", refresh) { loadShotPage(repo, repo.latestNumber(), refresh > 0) }
     Scaffold(
@@ -152,7 +183,6 @@ fun LatestScreen(repo: ShotRepository, nav: Nav, onAddWidget: (() -> Unit)?) {
             TopAppBar(
                 title = { Text("GOLEM · latest shot") },
                 actions = {
-                    if (onAddWidget != null) IconButton(onClick = onAddWidget) { Icon(Icons.Outlined.Widgets, "Add widget to home screen") }
                     IconButton(onClick = { refresh++ }) { Icon(Icons.Filled.Refresh, "Refresh") }
                 },
             )
