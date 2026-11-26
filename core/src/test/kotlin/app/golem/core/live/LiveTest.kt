@@ -148,6 +148,53 @@ class LiveTest {
         )!!))
     }
 
+    /**
+     * Shot 55118 (2026-11-26) as tG showed it: the tmux pane last changed with shot 55105, the queue
+     * and discharge logs are older still, and the shot printed its phases nowhere. Only the
+     * events tell the phase; it must never read the pane's old "Discharge complete.".
+     */
+    @Test fun realShotWithNoWorkflowLines() {
+        val status = LiveParsers.status(
+            """
+            @@shift
+            {"number": 2014, "status": "open", "opened_at": "2026-11-26T14:01:08+00:00", "closed_at": null}
+            @@process
+            4242 /tG/Conductor/.venv/bin/python -m conductor --target production discharge run --mode real
+            @@workflow:tmux
+            1795707217
+            WORKFLOW: Shot 55105 published: /tG/database/operation/shots/55105 -> http://gol
+            WORKFLOW: Shot 55105: FasXCam data announced to the COMPASS CDB (HTTP 200).
+            WORKFLOW: Discharge complete.
+
+            @@workflow:remote-queue
+            1795606510
+            WORKFLOW: Discharge complete.
+
+            @@workflow:discharge
+            1793802720
+            WORKFLOW: Discharge complete.
+
+            @@end
+            """.trimIndent(),
+        )
+        val all = LiveParsers.events(
+            """
+            {"sequence": 4811, "timestamp": "2026-11-26T16:54:34+00:00", "kind": "announcement_played", "details": {"id": "discharge.completed"}}
+            {"sequence": 4812, "timestamp": "2026-11-26T16:55:19+00:00", "kind": "discharge_requested", "details": {"mode": "real", "session_number": 4812}}
+            {"sequence": 4813, "timestamp": "2026-11-26T16:55:19+00:00", "kind": "shot_number_allocated", "details": {"shot_number": 55118}}
+            {"sequence": 4814, "timestamp": "2026-11-26T16:55:31+00:00", "kind": "announcement_played", "details": {"id": "discharge.charging"}}
+            {"sequence": 4815, "timestamp": "2026-11-26T16:56:19+00:00", "kind": "announcement_played", "details": {"id": "discharge.countdown"}}
+            """.trimIndent(),
+        )
+        val phases = (2..all.size).map { n -> LiveParsers.progress(status, all.take(n))!! }
+        assertEquals(listOf("REQUESTED", "PREPARING", "CHARGING"), phases.take(3).map { it.phase })
+        assertTrue(phases.last().phase!!.startsWith("COUNTDOWN"))
+        assertTrue(phases.all { it.phaseSource == "Shift events" })
+        assertNull(phases.first().shot) // not allocated yet
+        assertTrue(phases.drop(1).all { it.shot == 55118 })
+        assertNull(status.runningWorkflow(phases.last().requestedAt))
+    }
+
     @Test fun holdWithoutTimestamp() {
         val s = LiveParsers.status("@@hold\nmaintenance by Vojta\n@@end\n")
         assertEquals("maintenance by Vojta", s.holdReason)
