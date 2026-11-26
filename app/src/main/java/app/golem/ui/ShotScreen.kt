@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,7 +61,6 @@ import app.golem.core.Shot
 import app.golem.data.ShotRepository
 import app.golem.plot.PlotLine
 import app.golem.plot.TracePlot
-import java.time.Duration
 
 /** Everything the shot page needs, loaded together. */
 class ShotPage(val shot: Shot, val manifest: DischargeManifest?, val modules: List<ModuleInfo>) {
@@ -127,9 +128,8 @@ fun ShotContent(page: ShotPage, repo: ShotRepository, nav: Nav, header: LazyList
     val n = page.shot.number
     LazyColumn(Modifier.fillMaxWidth()) {
         header()
-        item { SummaryCard(page.shot) }
+        item { SummaryCard(page.shot, page.manifest?.let { it.setupName ?: it.setupId }) }
         item { ShotPlotCard(page.shot, repo) { nav.plot(listOf("Ip", "U_loop").map { "$n/Diagnostics/BasicDiagnostics/Results/$it.csv" }) } }
-        page.manifest?.let { m -> item { ConductorCard(m) } }
         page.setup?.let { setup -> item(key = "machine-setup") { MachineSetupCard(setup) { id -> nav.module(n, id) } } }
         page.modules.groupBy { it.category }.forEach { (category, modules) ->
             item(key = "cat-$category") { SectionTitle(category) }
@@ -151,7 +151,8 @@ fun ShotContent(page: ShotPage, repo: ShotRepository, nav: Nav, header: LazyList
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SummaryCard(shot: Shot) {
+/** [setup]: the Conductor setup the shot ran under (what the session was for), if recorded. */
+private fun SummaryCard(shot: Shot, setup: String?) {
     val context = LocalContext.current
     val favourites = remember { AppGraph.get(context).favourites }
     val starred by remember { favourites.shots }.collectAsState(initial = emptySet())
@@ -178,6 +179,16 @@ private fun SummaryCard(shot: Shot) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            setup?.let {
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Top) {
+                    Icon(
+                        Icons.Outlined.Science, "Setup", Modifier.padding(top = 2.dp).size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             shot.comment?.let { Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp)) }
             FlowRow(
@@ -225,26 +236,6 @@ private fun ShotPlotCard(shot: Shot, repo: ShotRepository, onOpen: () -> Unit) {
             markEnd = shot.tEndMs,
             modifier = Modifier.padding(12.dp),
         )
-    }
-}
-
-@Composable
-private fun ConductorCard(m: DischargeManifest) {
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Conductor", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 6.dp))
-            m.sessionNumber?.let { LabelValue("Session · shift", "$it · ${m.shiftNumber ?: "—"}") }
-            (m.setupName ?: m.setupId)?.let { LabelValue("Setup", it) }
-            LabelValue("Mode · outcome", "${m.mode ?: "—"} · ${m.outcome ?: "—"}")
-            val started = m.startedAt
-            val completed = m.completedAt
-            if (started != null) {
-                val dur = completed?.let { Duration.between(started, it) }
-                LabelValue("Ran", clockTime(started) + (completed?.let { "–${clockTime(it)}" } ?: "") +
-                    (dur?.let { " (${it.toMinutes()} min ${it.seconds % 60} s)" } ?: ""))
-            }
-            m.codeCommit?.let { LabelValue("Code", it.take(10) + if (m.codeDirty == true) " (dirty)" else "") }
-        }
     }
 }
 
