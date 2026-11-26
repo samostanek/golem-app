@@ -87,9 +87,65 @@ class LiveTest {
         assertEquals("Shutdown", s.holdReason)
         assertEquals(java.time.Instant.parse("2026-11-25T17:13:59Z"), s.holdSince)
         // Old pane contents with no discharge running: no phase.
-        assertEquals(3, s.workflow.size)
+        assertEquals(3, s.workflows.single().lines.size)
         assertNull(s.phase)
         assertNull(LiveParsers.progress(s, emptyList()))
+    }
+
+    /**
+     * A queued shot running while the tmux pane still ends in an old "Discharge complete.": the
+     * phase comes from the place that changed after the discharge was requested.
+     */
+    @Test fun phaseFromWhereverTheRunPrints() {
+        val output = """
+            @@process
+            4242 /tG/Conductor/.venv/bin/python -m conductor --target production discharge run --mode real
+            @@workflow:tmux
+            1795620000
+            WORKFLOW: PUBLISHING — each module summarizing its record
+            WORKFLOW: Shot 55074 published: /tG/database/operation
+            WORKFLOW: Discharge complete.
+
+            @@workflow:remote-queue
+            1795708230
+            WORKFLOW: Shot 55105 published: /tG/database/operation
+            WORKFLOW: Discharge complete.
+            WORKFLOW: NUMBERING
+            WORKFLOW: PREPARING
+            WORKFLOW: ARMING — charging the banks
+
+            @@workflow:discharge
+
+            @@end
+        """.trimIndent()
+        val s = LiveParsers.status(output)
+        assertEquals(listOf("tmux", "remote-queue"), s.workflows.map { it.source })
+        assertEquals(java.time.Instant.ofEpochSecond(1795620000), s.workflows[0].changedAt)
+        val requested = LiveParsers.events(
+            """{"sequence": 4691, "timestamp": "2026-11-26T15:50:14+00:00", "kind": "discharge_requested", "details": {"mode": "real"}}
+            {"sequence": 4692, "timestamp": "2026-11-26T15:50:14+00:00", "kind": "shot_number_allocated", "details": {"shot_number": 55106}}""",
+        )
+        val p = LiveParsers.progress(s, requested)!!
+        assertEquals("ARMING — charging the banks", p.phase)
+        assertEquals("remote queue log", p.phaseSource)
+        assertEquals(55106, p.shot)
+        // Only this run's lines are shown.
+        assertEquals(3, s.runningWorkflow(p.requestedAt)!!.lastRun.size)
+
+        // Without event times, an unfinished run still wins over the finished one.
+        assertEquals("remote-queue", s.runningWorkflow()!!.source)
+
+        // Nothing printed since the request (a shot started from a shell): the events tell the phase.
+        val stale = LiveParsers.status(output.replace("1795708230", "1795707000"))
+        val countdown = requested + LiveParsers.event(
+            """{"sequence": 4694, "timestamp": "2026-11-26T15:51:13+00:00", "kind": "announcement_played", "details": {"id": "discharge.countdown"}}""",
+        )!!
+        val q = LiveParsers.progress(stale, countdown)!!
+        assertEquals("Shift events", q.phaseSource)
+        assertTrue(q.phase!!.startsWith("COUNTDOWN"))
+        assertEquals("CHARGING", LiveParsers.eventPhase(requested + LiveParsers.event(
+            """{"sequence": 4693, "kind": "announcement_played", "timestamp": "2026-11-26T15:50:25+00:00", "details": {"id": "discharge.charging"}}""",
+        )!!))
     }
 
     @Test fun holdWithoutTimestamp() {

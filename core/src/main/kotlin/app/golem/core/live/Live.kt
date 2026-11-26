@@ -46,6 +46,45 @@ data class SessionInfo(val number: Int?, val status: String?, val openedAt: Inst
     val isOpen: Boolean get() = number != null && status?.contains("clos", ignoreCase = true) != true
 }
 
+/**
+ * The last WORKFLOW/ABORT lines one place shows. A discharge prints its phases only to its
+ * stdout, which ends up in the tmux "shot" pane, the remote queue log or a discharge log,
+ * depending on how it was started.
+ */
+data class WorkflowLog(
+    /** "tmux", "remote-queue" or "discharge". */
+    val source: String,
+    /** When the pane or file last changed (tG's clock), if known. */
+    val changedAt: Instant?,
+    val lines: List<String>,
+) {
+    val label: String
+        get() = when (source) {
+            "tmux" -> "tmux 'shot'"
+            "remote-queue" -> "remote queue log"
+            "discharge" -> "discharge log"
+            else -> source
+        }
+
+    /** Lines of the last run only: whatever follows the previous run's last line. */
+    val lastRun: List<String>
+        get() {
+            val end = lines.dropLast(1).indexOfLast(::isFinal)
+            return lines.drop(end + 1)
+        }
+
+    /** "ARMING" from "WORKFLOW: ARMING …"; an ABORT line as it is. */
+    val phase: String?
+        get() = lines.lastOrNull()?.let { l -> if ("WORKFLOW:" in l) l.substringAfter("WORKFLOW:").trim() else l.trim() }?.takeIf { it.isNotEmpty() }
+
+    /** The last line ends a run ("Discharge complete." or an abort). */
+    val finished: Boolean get() = lines.lastOrNull()?.let(::isFinal) == true
+
+    companion object {
+        fun isFinal(line: String) = "Discharge complete" in line || "ABORT" in line
+    }
+}
+
 /** The 5-second status snapshot ([ReadOnlyCommands.STATUS]). */
 data class LiveStatus(
     val shift: ShiftInfo?,
@@ -55,16 +94,28 @@ data class LiveStatus(
     /** Command line of a running `discharge run` process. */
     val dischargeProcess: String?,
     val locks: List<String>,
-    /** Last WORKFLOW/ABORT lines of the tmux "shot" pane. */
-    val workflow: List<String>,
+    /** Workflow lines from each place a discharge may print them; only places with lines. */
+    val workflows: List<WorkflowLog>,
 ) {
     /**
-     * e.g. "ARMING" from "WORKFLOW: ARMING …", only while a discharge process runs: otherwise the
-     * tmux pane still shows an earlier discharge (seen on tG: lines of a shot 27 shots back).
+     * The workflow of the running discharge, or null if none runs or nothing shows it. A place
+     * counts if it changed after the discharge was requested ([requestedAt], tG's clock); without
+     * a time, if its last run hasn't finished. Seen on tG: the tmux pane still ends in
+     * "Discharge complete." from a shot 27 shots back while queued shots print to the queue log.
      */
-    val phase: String?
-        get() = if (dischargeProcess == null) null
-        else workflow.lastOrNull()?.substringAfter("WORKFLOW:", "")?.trim()?.takeIf { it.isNotEmpty() }
+    fun runningWorkflow(requestedAt: Instant? = null): WorkflowLog? {
+        if (dischargeProcess == null) return null
+        return workflows.filter { w ->
+            val at = w.changedAt
+            if (at != null && requestedAt != null) !at.isBefore(requestedAt.minusSeconds(5)) else !w.finished
+        }.maxByOrNull { it.changedAt ?: Instant.MIN }
+    }
+
+    /** The phase of the running discharge from its workflow lines (see [runningWorkflow]). */
+    val phase: String? get() = runningWorkflow()?.phase
+
+    /** The most recently changed workflow lines, whatever they belong to. */
+    val latestWorkflow: WorkflowLog? get() = workflows.maxByOrNull { it.changedAt ?: Instant.MIN }
 
     /** The hold reason without its trailing timestamp ("Shutdown 2026-11-25T18:13:59+01:00" → "Shutdown"). */
     val holdReason: String? get() = hold?.let { h -> HOLD_TIME.find(h)?.let { h.substring(0, it.range.first).trim().ifEmpty { null } } ?: h }
@@ -104,7 +155,14 @@ data class Operations(
 )
 
 /** A discharge in progress, as far as the events and processes tell. */
-data class DischargeProgress(val shot: Int?, val requestedAt: Instant?, val phase: String?, val processRunning: Boolean)
+data class DischargeProgress(
+    val shot: Int?,
+    val requestedAt: Instant?,
+    val phase: String?,
+    val processRunning: Boolean,
+    /** Where [phase] comes from: a [WorkflowLog.label], or "Shift events". */
+    val phaseSource: String? = null,
+)
 
 object LiveParsers {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -151,7 +209,13 @@ object LiveParsers {
             hold = sec["hold"]?.takeIf { it.isNotBlank() },
             dischargeProcess = lines(sec["process"]).firstOrNull(),
             locks = lines(sec["locks"]),
-            workflow = lines(sec["workflow"]),
+            workflows = sec.filterKeys { it == "workflow" || it.startsWith("workflow:") }.mapNotNull { (k, v) ->
+                val ls = lines(v)
+                // The first line is the time it last changed (epoch seconds), when tG could tell.
+                val at = ls.firstOrNull()?.takeIf { l -> l.all(Char::isDigit) }?.toLongOrNull()?.let(Instant::ofEpochSecond)
+                val body = if (at != null) ls.drop(1) else ls
+                if (body.isEmpty()) null else WorkflowLog(k.substringAfter(':', "tmux"), at, body)
+            },
         )
     }
 
@@ -213,7 +277,30 @@ object LiveParsers {
         val pending = requested != null && (completed == null || (requested.sequence ?: 0) > (completed.sequence ?: 0))
         if (!running && !pending) return null
         val shot = allocated?.takeIf { (it.sequence ?: 0) > (completed?.sequence ?: -1) }?.shot
-        return DischargeProgress(shot, requested?.timestamp, status?.phase, running)
+        val workflow = status?.runningWorkflow(requested?.timestamp)
+        val fromEvents = if (workflow == null && pending) eventPhase(events.filter { (it.sequence ?: 0) >= (requested?.sequence ?: 0) }) else null
+        return DischargeProgress(
+            shot, requested?.timestamp, workflow?.phase ?: fromEvents, running,
+            phaseSource = workflow?.label ?: fromEvents?.let { "Shift events" },
+        )
+    }
+
+    /**
+     * A coarse phase from the events since the discharge was requested, for when no workflow
+     * lines show it (a shot started from a shell, or no SSH).
+     */
+    fun eventPhase(sinceRequest: List<ShiftEvent>): String? {
+        for (e in sinceRequest.asReversed()) {
+            when {
+                e.kind == "discharge_completed" -> return "Discharge complete."
+                e.kind == "shot_archived" || e.kind == "legacy_tree_built" -> return "PUBLISHING"
+                e.kind == "announcement_played" && e.detail("id") == "discharge.countdown" -> return "COUNTDOWN, firing, then collecting and analysis"
+                e.kind == "announcement_played" && e.detail("id") == "discharge.charging" -> return "CHARGING"
+                e.kind == "shot_number_allocated" -> return "PREPARING"
+                e.kind == "discharge_requested" -> return "REQUESTED"
+            }
+        }
+        return null
     }
 
     fun instant(s: String?): Instant? = try {

@@ -45,6 +45,12 @@ live event log or sample file. The app then reports "No shift open", shows the l
 samples from the public page (labelled as such), shows the hold as reason + time, and doesn't take a phase from
 the tmux `shot` pane, which still holds lines of an earlier discharge.
 
+A discharge prints its phase (`WORKFLOW: ARMING …`) only to its own output, which lands in the tmux `shot` pane,
+the newest `remote-queue-*.log` or a `discharge-*.log`, depending on how it was started. The status command reads
+all three with the time each last changed, and the app takes the phase from the one that changed after the
+`discharge_requested` event. If none did (a shot started from a shell), the phase comes from the Shift events
+(requested, preparing, charging, countdown, publishing), and the Status tab says so.
+
 Host keys are trusted on first use after you compare the fingerprint; a changed key is refused. Passwords are
 encrypted with an Android Keystore key. Without SSH, the live card and monitor read the public shift page
 (`/shifts/0/`): shift status, chamber pressure and the event log.

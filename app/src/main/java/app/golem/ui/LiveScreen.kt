@@ -255,13 +255,22 @@ private fun StatusTab(state: LiveState, nav: Nav) {
                     Text("Discharge", style = MaterialTheme.typography.titleSmall)
                     LabelValue("Process", s.dischargeProcess?.let { "running" } ?: "none")
                     LabelValue("Hold", holdText(s, now) ?: "none")
-                    if (s.workflow.isNotEmpty()) {
+                    val progress = state.progress
+                    val current = s.runningWorkflow(progress?.requestedAt)
+                    val shown = current ?: s.latestWorkflow
+                    if (progress?.phaseSource != null && current == null) {
+                        LabelValue("Phase", "${progress.phase} (from the Shift events; no workflow lines of this run found)")
+                    }
+                    if (shown != null) {
                         Text(
-                            if (s.dischargeProcess != null) "Workflow (tmux 'shot')"
-                            else "Last lines in tmux 'shot' (no discharge running, so these may be from an earlier shot)",
+                            when {
+                                current != null -> "Workflow (${current.label})"
+                                s.dischargeProcess != null -> "Last lines in ${shown.label} (from an earlier shot)"
+                                else -> "Last lines in ${shown.label} (no discharge running, so these may be from an earlier shot)"
+                            } + (shown.changedAt?.let { " · changed ${clockTime(it)}" } ?: ""),
                             style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp),
                         )
-                        Mono(s.workflow.joinToString("\n"))
+                        Mono((if (current != null) current.lastRun else shown.lines).joinToString("\n"))
                     }
                     if (s.locks.isNotEmpty()) {
                         Text("Held locks", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))

@@ -97,7 +97,8 @@ class FakeTgServer {
                 ${if (p != null) "4242 /tG/Conductor/.venv/bin/python -m conductor --target production discharge run --mode real" else ""}
                 @@locks
                 ${if (p != null) "python 4242 WRITE /tG/data/production/state/session-lifecycle.lock" else ""}
-                @@workflow
+                @@workflow:tmux
+                ${System.currentTimeMillis() / 1000}
                 $workflow
                 @@end
             """.trimIndent() + "\n"

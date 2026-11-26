@@ -34,7 +34,9 @@ object ReadOnlyCommands {
         "status",
         "Shift, session and discharge status",
         "Every 5 s while the live monitor is open: shift and session records, the discharge hold, " +
-            "whether a discharge process runs, held locks and the last workflow phase lines of the tmux 'shot' pane.",
+            "whether a discharge process runs, held locks, and the last workflow phase lines wherever a discharge " +
+            "prints them (the tmux 'shot' pane, the newest remote queue log, the newest discharge log), each with " +
+            "the time it last changed.",
         """
         L=$P/live; S=$P/state
         echo @@shift; cat ${'$'}L/shift/shift.json 2>/dev/null; echo
@@ -42,7 +44,8 @@ object ReadOnlyCommands {
         echo @@hold; cat ${'$'}S/discharge-hold 2>/dev/null; echo
         echo @@process; pgrep -af '^/tG/Conductor/.venv/bin/python -m conductor .*discharge run'; echo
         echo @@locks; lslocks -n -o COMMAND,PID,MODE,PATH 2>/dev/null | grep $P/state/; echo
-        echo @@workflow; tmux capture-pane -p -t shot -S -400 2>/dev/null | grep -E 'WORKFLOW|ABORT' | tail -n 8; echo
+        echo @@workflow:tmux; tmux display-message -p -t shot '#{window_activity}' 2>/dev/null; tmux capture-pane -p -t shot -S -400 2>/dev/null | grep -E 'WORKFLOW|ABORT' | tail -n 8; echo
+        for k in remote-queue discharge; do echo "@@workflow:${'$'}k"; F=${'$'}(ls -t $P/${'$'}k-*.log 2>/dev/null | head -n 1); [ -n "${'$'}F" ] && stat -c %Y "${'$'}F" && tail -n 4000 "${'$'}F" | grep -E 'WORKFLOW|ABORT' | tail -n 8; echo; done
         echo @@end
         """,
     )
