@@ -32,7 +32,11 @@ class AppGraph private constructor(context: Context) {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .addNetworkInterceptor { chain ->
-            chain.proceed(chain.request().newBuilder().header("User-Agent", GolemApi.USER_AGENT).build())
+            val resp = chain.proceed(chain.request().newBuilder().header("User-Agent", GolemApi.USER_AGENT).build())
+            // Never keep a "not found": a shot's folder is copied into place ~20 s after its files'
+            // timestamps, so OkHttp would revalidate a cached 404 by its date, get "304 Not
+            // Modified" and serve the 404 for good (seen with #55118).
+            if (resp.code >= 400) resp.newBuilder().header("Cache-Control", "no-store").removeHeader("Expires").build() else resp
         }
         .build()
 
@@ -81,12 +85,14 @@ class AppGraph private constructor(context: Context) {
      * [GolemApi]'s fetcher on OkHttp. Shot files never change once published, so the disk cache
      * serves them offline; the "latest" pointer and folder listings always go to the network.
      */
-    private suspend fun fetch(path: String, range: String?): Resp? {
+    private suspend fun fetch(path: String, range: String?, force: Boolean = false): Resp? {
         val req = Request.Builder().url(GolemApi.BASE + path).apply {
             if (range != null) header("Range", range)
-            if (path.startsWith("0/") || path.endsWith("/")) header("Cache-Control", "no-cache")
+            if (force || path.startsWith("0/") || path.endsWith("/")) header("Cache-Control", "no-cache")
         }.build()
         return http.newCall(req).await().use { resp ->
+            // A 404 that came out of the cache (stored before errors were kept out of it): ask again.
+            if (resp.code in setOf(404, 410) && resp.cacheResponse != null && !force) return fetch(path, range, force = true)
             when (resp.code) {
                 200, 206 -> withContext(Dispatchers.IO) {
                     val total = resp.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
@@ -150,8 +156,17 @@ class ShotRepository(val api: GolemApi) {
     }
 
     suspend fun shot(n: Int, refresh: Boolean = false): Shot {
-        if (refresh) shotSummaries.remove(n)
+        if (refresh) forget(n)
         return shotSummaries.getOrLoad(n) { api.shot(n) }
+    }
+
+    /** Drops what memory holds for shot [n], including "not there" answers, so a reload asks again. */
+    fun forget(n: Int) {
+        shotSummaries.remove(n)
+        rows.remove(n)
+        manifests.remove(n)
+        modules.remove(n)
+        listOf(contents, traces, listings, csvs).forEach { c -> c.removeIf { it.startsWith("$n/") } }
     }
 
     suspend fun manifest(n: Int): DischargeManifest? = manifests.getOrLoad(n) { api.manifest(n) }
@@ -192,5 +207,6 @@ class Lru<K, V>(private val max: Int) {
     }
 
     fun remove(key: K) = synchronized(map) { map.remove(key) }
+    fun removeIf(test: (K) -> Boolean) = synchronized(map) { map.keys.removeAll(test) }
     fun clear() = synchronized(map) { map.clear() }
 }

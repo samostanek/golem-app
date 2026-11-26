@@ -66,7 +66,8 @@ fun GolemTheme(content: @Composable () -> Unit) {
 /** Result of an async load. */
 sealed interface Load<out T> {
     data object Loading : Load<Nothing>
-    data class Ok<T>(val value: T) : Load<T>
+    /** [refreshing]: a reload is under way while [value] stays shown. */
+    data class Ok<T>(val value: T, val refreshing: Boolean = false) : Load<T>
     data class Err(val error: Throwable) : Load<Nothing>
 }
 
@@ -78,7 +79,11 @@ sealed interface Load<out T> {
 fun <T> rememberLoad(key: Any?, refresh: Int = 0, block: suspend () -> T): Load<T> {
     var state by remember(key) { mutableStateOf<Load<T>>(Load.Loading) }
     LaunchedEffect(key, refresh) {
-        if (state is Load.Err) state = Load.Loading
+        when (val s = state) {
+            is Load.Err -> state = Load.Loading
+            is Load.Ok -> if (refresh > 0) state = s.copy(refreshing = true)
+            Load.Loading -> {}
+        }
         state = try {
             Load.Ok(block())
         } catch (e: CancellationException) {
@@ -104,6 +109,9 @@ fun <T> Loaded(load: Load<T>, onRetry: (() -> Unit)? = null, modifier: Modifier 
         }
     }
 }
+
+/** True while a reload runs with the previous value still shown. */
+val Load<*>.isRefreshing: Boolean get() = (this as? Load.Ok<*>)?.refreshing == true
 
 @Composable
 fun FullScreenLoaded(load: Load<*>, onRetry: (() -> Unit)? = null, content: @Composable () -> Unit) {

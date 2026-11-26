@@ -72,7 +72,7 @@ fun ShotsScreen(repo: ShotRepository, nav: Nav) {
             )
         },
     ) { padding ->
-        PullToRefreshBox(isRefreshing = false, onRefresh = { refresh++ }, modifier = Modifier.padding(padding).clipToBounds()) {
+        PullToRefreshBox(isRefreshing = latest.isRefreshing, onRefresh = { refresh++ }, modifier = Modifier.padding(padding).clipToBounds()) {
             FullScreenLoaded(latest, onRetry = { refresh++ }) {
                 val top = (latest as Load.Ok).value
                 Column {
@@ -201,7 +201,7 @@ fun LatestScreen(repo: ShotRepository, nav: Nav) {
             )
         },
     ) { padding ->
-        PullToRefreshBox(isRefreshing = false, onRefresh = { refresh++ }, modifier = Modifier.padding(padding).clipToBounds()) {
+        PullToRefreshBox(isRefreshing = page.isRefreshing, onRefresh = { refresh++ }, modifier = Modifier.padding(padding).clipToBounds()) {
             FullScreenLoaded(page, onRetry = { refresh++ }) {
                 ShotContent((page as Load.Ok).value, repo, nav, header = { item(key = "live") { LiveCard(live, nav.live) } })
             }

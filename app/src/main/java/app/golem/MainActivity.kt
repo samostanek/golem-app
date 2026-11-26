@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -185,7 +186,12 @@ private fun AppNav(nav: NavHostController, repo: app.golem.data.ShotRepository, 
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(bottom = if (topLevel) padding.calculateBottomPadding() else androidx.compose.ui.unit.Dp(0f))) {
+        // The bottom buttons already cover the system navigation bar: mark that space as used, or
+        // each screen's own Scaffold pads for it again (a blank strip above the buttons).
+        val bottom = androidx.compose.foundation.layout.PaddingValues(
+            bottom = if (topLevel) padding.calculateBottomPadding() else androidx.compose.ui.unit.Dp(0f),
+        )
+        Box(Modifier.fillMaxSize().padding(bottom).consumeWindowInsets(bottom)) {
             NavHost(nav, startDestination = Routes.LATEST) {
                 composable(Routes.LATEST) { LatestScreen(repo, actions) }
                 composable(Routes.SETTINGS) { SettingsScreen(addWidget, actions) }

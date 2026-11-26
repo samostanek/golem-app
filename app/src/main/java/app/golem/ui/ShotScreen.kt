@@ -88,7 +88,7 @@ fun ShotScreen(n: Int, repo: ShotRepository, nav: Nav) {
         },
     ) { padding ->
         PullToRefreshBox(
-            isRefreshing = false,
+            isRefreshing = page.isRefreshing,
             onRefresh = { refresh++ },
             modifier = Modifier.padding(padding).clipToBounds(), // hide the resting spinner under the top bar
         ) {
