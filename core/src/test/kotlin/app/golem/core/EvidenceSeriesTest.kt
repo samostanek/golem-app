@@ -99,7 +99,8 @@ class EvidenceSeriesTest {
         assertEquals("850 V → 804 V held (−5.4 %) · tolerance ±15 %", byId.getValue(MachineSetupReader.BT).headline)
         assertEquals("320 V → 301 V held (−6.1 %) · tolerance ±15 %", byId.getValue(MachineSetupReader.CD).headline)
         assertEquals("H2 · 12.0 mPa → 11.5 mPa before the shot", byId.getValue(MachineSetupReader.GAS).headline)
-        assertEquals("Charger 865 V", byId.getValue(MachineSetupReader.CHARGING).headline)
+        // The charger itself isn't part of the setup card.
+        assertTrue("infrastructure.capacitor_charging" !in byId)
         assertEquals("radial on, vertical on", byId.getValue(MachineSetupReader.POSITION_STAB).headline)
         assertEquals(
             "Vertical waveform" to "−16 to 0 over 1–65 ms",

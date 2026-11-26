@@ -31,14 +31,13 @@ data class MachineSetup(val items: List<SetupItem>, val trigger: List<TriggerLin
 object MachineSetupReader {
     const val BT = "infrastructure.toroidal_magnetic_field"
     const val CD = "infrastructure.toroidal_electric_field"
-    const val CHARGING = "infrastructure.capacitor_charging"
     const val GAS = "infrastructure.working_gas"
     const val TRIGGER = "infrastructure.triggering"
     const val CURRENT_STAB = "infrastructure.current_stabilization"
     const val POSITION_STAB = "infrastructure.position_stabilization"
 
     /** Modules this card covers, in display order. */
-    val MODULES = listOf(BT, CD, CHARGING, GAS, CURRENT_STAB, POSITION_STAB, TRIGGER)
+    val MODULES = listOf(BT, CD, GAS, CURRENT_STAB, POSITION_STAB, TRIGGER)
 
     private val TRIGGER_NAMES = mapOf("das" to "DAS", "bt" to "Bt", "ecd" to "E_CD", "cd" to "E_CD", "gas" to "Gas", "preionization" to "Preionization")
 
@@ -47,7 +46,6 @@ object MachineSetupReader {
         val items = buildList {
             if (BT in ids) bank(m, BT, "Toroidal magnetic field (Bt bank)")?.let(::add)
             if (CD in ids) bank(m, CD, "Toroidal electric field (E_CD bank)")?.let(::add)
-            if (CHARGING in ids) charging(m)?.let(::add)
             if (GAS in ids) gas(m)?.let(::add)
             if (CURRENT_STAB in ids) stabilization(m, CURRENT_STAB, "Current stabilization", listOf("main_switch" to null))?.let(::add)
             if (POSITION_STAB in ids) stabilization(
@@ -90,22 +88,6 @@ object MachineSetupReader {
             ready.bool("ready")?.let { add("Ready for trigger" to if (it) "yes" else "no") }
         }
         return SetupItem(id, title, status(m, id), headline, details)
-    }
-
-    private fun charging(m: DischargeManifest): SetupItem? {
-        val s = steps(m, CHARGING)
-        val arming = s["arming"]
-        val requested = arming.num("requested_voltage_v") ?: return null
-        val peak = s["publishing"].num("peak_source_voltage_v")
-        val headline = "Charger " + v(requested) + (peak?.let { " · peak " + v(it) } ?: "")
-        val details = buildList {
-            arming.num("highest_target_v")?.let { t ->
-                add("Highest bank target" to v(t) + (arming.num("headroom_v")?.let { " + ${v(it)} headroom" } ?: ""))
-            }
-            arming.num("requested_current_a")?.let { add("Current limit" to fmt(it, 1) + " A") }
-            s["publishing"].bool("timed_out")?.let { add("Timed out" to if (it) "yes" else "no") }
-        }
-        return SetupItem(CHARGING, "Capacitor charging", status(m, CHARGING), headline, details)
     }
 
     private fun gas(m: DischargeManifest): SetupItem? {
