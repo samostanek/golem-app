@@ -203,7 +203,7 @@ fun LatestScreen(repo: ShotRepository, nav: Nav) {
     ) { padding ->
         PullToRefreshBox(isRefreshing = page.isRefreshing, onRefresh = { refresh++ }, modifier = Modifier.padding(padding).clipToBounds()) {
             FullScreenLoaded(page, onRetry = { refresh++ }) {
-                ShotContent((page as Load.Ok).value, repo, nav, brief = true, header = { item(key = "live") { LiveCard(live, nav.live) } })
+                ShotContent((page as Load.Ok).value, repo, nav, header = { item(key = "live") { LiveCard(live, nav.live) } })
             }
         }
     }

@@ -100,12 +100,11 @@ fun ShotScreen(n: Int, repo: ShotRepository, nav: Nav) {
 }
 
 @Composable
-/** [brief]: the Latest screen's short summary (plasma, field, gas; no timing or bank values). */
-fun ShotContent(page: ShotPage, repo: ShotRepository, nav: Nav, brief: Boolean = false, header: LazyListScope.() -> Unit = {}) {
+fun ShotContent(page: ShotPage, repo: ShotRepository, nav: Nav, header: LazyListScope.() -> Unit = {}) {
     val n = page.shot.number
     LazyColumn(Modifier.fillMaxWidth()) {
         header()
-        item { SummaryCard(page.shot, brief) }
+        item { SummaryCard(page.shot) }
         item { ShotPlotCard(page.shot, repo) { nav.plot(listOf("Ip", "U_loop").map { "$n/Diagnostics/BasicDiagnostics/Results/$it.csv" }) } }
         page.manifest?.let { m -> item { ConductorCard(m) } }
         page.setup?.let { setup -> item(key = "machine-setup") { MachineSetupCard(setup) { id -> nav.module(n, id) } } }
@@ -129,7 +128,7 @@ fun ShotContent(page: ShotPage, repo: ShotRepository, nav: Nav, brief: Boolean =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SummaryCard(shot: Shot, brief: Boolean = false) {
+private fun SummaryCard(shot: Shot) {
     val context = LocalContext.current
     val favourites = remember { AppGraph.get(context).favourites }
     val starred by remember { favourites.shots }.collectAsState(initial = emptySet())
@@ -163,14 +162,11 @@ private fun SummaryCard(shot: Shot, brief: Boolean = false) {
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for ((label, value) in shotMetrics(shot).let { if (brief) it.take(BRIEF_METRICS) else it }) Metric(label, value)
+                for ((label, value) in shotMetrics(shot)) Metric(label, value)
             }
         }
     }
 }
-
-/** Ip max, Plasma, Bt, U_loop, ne, Gas: the first two rows of [shotMetrics]. */
-private const val BRIEF_METRICS = 6
 
 fun shotMetrics(s: Shot): List<Pair<String, String>> = listOf(
     "Ip max" to fmt(s.ipMaxKA, 2, "kA"),
@@ -179,16 +175,7 @@ fun shotMetrics(s: Shot): List<Pair<String, String>> = listOf(
     "U_loop" to fmt(s.uLoopV, 1, "V"),
     "ne" to (s.neMean?.let { String.format(java.util.Locale.getDefault(), "%.1fe18 m⁻³", it / 1e18) } ?: "—"),
     "Gas" to listOfNotNull(s.gas, s.pressureMPa?.let { fmt(it, 1, "mPa") }).joinToString(" ").ifEmpty { "—" },
-    "Span" to span(s.tStartMs, s.tEndMs),
-    "Flat-top" to span(s.flatStartMs, s.flatEndMs),
-    "U_Bt" to fmt(s.uBtV, 0, "V"),
-    "U_CD" to fmt(s.uCdV, 0, "V"),
-    "t_Bt" to fmt(s.tBtUs, 0, "µs"),
-    "t_CD" to fmt(s.tCdUs, 0, "µs"),
 )
-
-private fun span(a: Double?, b: Double?): String =
-    if (a == null || b == null) "—" else "${fmt(a, if (a < 10) 1 else 0)}–${fmt(b, if (b < 10) 1 else 0)} ms"
 
 @Composable
 private fun Metric(label: String, value: String) {
