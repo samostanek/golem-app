@@ -1,6 +1,10 @@
 package app.golem.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -65,36 +69,55 @@ class ShotPage(val shot: Shot, val manifest: DischargeManifest?, val modules: Li
 suspend fun loadShotPage(repo: ShotRepository, n: Int, refresh: Boolean): ShotPage =
     ShotPage(repo.shot(n, refresh), repo.manifest(n), repo.modules(n, refresh))
 
-/** One shot: top bar with previous/next, and the shared [ShotContent]. */
+/**
+ * Shot pages side by side: swipe left for the next shot, right for the previous one (the page
+ * index is the shot number). The arrows in the top bar do the same.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShotScreen(n: Int, repo: ShotRepository, nav: Nav) {
-    var refresh by remember { mutableIntStateOf(0) }
-    val page = rememberLoad(n, refresh) { loadShotPage(repo, n, refresh > 0) }
+    val latest = (rememberLoad("latest") { repo.latestNumber() } as? Load.Ok)?.value
+    val pager = rememberPagerState(initialPage = n) { maxOf(latest ?: n, n) + 1 }
+    val shown = pager.currentPage
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("#$n") },
+                title = { Text("#$shown") },
                 navigationIcon = { IconButton(onClick = nav.back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
-                    IconButton(onClick = { nav.replaceShot(n - 1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous shot") }
-                    IconButton(onClick = { nav.replaceShot(n + 1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next shot") }
-                    IconButton(onClick = { openInBrowser(context, GolemApi.shotPageUrl(n)) }) {
+                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(shown - 1) } }, enabled = shown > 1) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous shot")
+                    }
+                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(shown + 1) } }, enabled = shown < pager.pageCount - 1) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next shot")
+                    }
+                    IconButton(onClick = { openInBrowser(context, GolemApi.shotPageUrl(shown)) }) {
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, "Open shot page on the website")
                     }
                 },
             )
         },
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = page.isRefreshing,
-            onRefresh = { refresh++ },
-            modifier = Modifier.padding(padding).clipToBounds(), // hide the resting spinner under the top bar
-        ) {
-            FullScreenLoaded(page, onRetry = { refresh++ }) {
-                ShotContent((page as Load.Ok).value, repo, nav)
-            }
+        HorizontalPager(pager, Modifier.padding(padding), key = { it }) { page ->
+            if (page < 1) Box(Modifier.fillMaxSize()) else ShotPageView(page, repo, nav)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShotPageView(n: Int, repo: ShotRepository, nav: Nav) {
+    var refresh by remember { mutableIntStateOf(0) }
+    val page = rememberLoad(n, refresh) { loadShotPage(repo, n, refresh > 0) }
+    PullToRefreshBox(
+        isRefreshing = page.isRefreshing,
+        onRefresh = { refresh++ },
+        modifier = Modifier.fillMaxSize().clipToBounds(), // hide the resting spinner under the top bar
+    ) {
+        FullScreenLoaded(page, onRetry = { refresh++ }) {
+            ShotContent((page as Load.Ok).value, repo, nav)
         }
     }
 }

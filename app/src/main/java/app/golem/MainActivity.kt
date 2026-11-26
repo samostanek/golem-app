@@ -139,7 +139,6 @@ private fun AppNav(nav: NavHostController, repo: app.golem.data.ShotRepository, 
         Nav(
             back = { if (!nav.popBackStack()) nav.navigate(Routes.LATEST) },
             shot = { n -> nav.navigate("shot/$n") },
-            replaceShot = { n -> if (n > 0) nav.navigate("shot/$n") { popUpTo(Routes.SHOT) { inclusive = true } } },
             module = { n, id -> nav.navigate("module/$n/${Uri.encode(id)}") },
             folder = { path -> nav.navigate("folder?path=${Uri.encode(path)}") },
             plot = { paths -> nav.navigate("plot?paths=${Uri.encode(paths.joinToString("|"))}") },
