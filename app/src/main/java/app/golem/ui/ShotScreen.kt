@@ -100,11 +100,12 @@ fun ShotScreen(n: Int, repo: ShotRepository, nav: Nav) {
 }
 
 @Composable
-fun ShotContent(page: ShotPage, repo: ShotRepository, nav: Nav, header: LazyListScope.() -> Unit = {}) {
+/** [brief]: the Latest screen's short summary (plasma, field, gas; no timing or bank values). */
+fun ShotContent(page: ShotPage, repo: ShotRepository, nav: Nav, brief: Boolean = false, header: LazyListScope.() -> Unit = {}) {
     val n = page.shot.number
     LazyColumn(Modifier.fillMaxWidth()) {
         header()
-        item { SummaryCard(page.shot) }
+        item { SummaryCard(page.shot, brief) }
         item { ShotPlotCard(page.shot, repo) { nav.plot(listOf("Ip", "U_loop").map { "$n/Diagnostics/BasicDiagnostics/Results/$it.csv" }) } }
         page.manifest?.let { m -> item { ConductorCard(m) } }
         page.setup?.let { setup -> item(key = "machine-setup") { MachineSetupCard(setup) { id -> nav.module(n, id) } } }
@@ -128,7 +129,7 @@ fun ShotContent(page: ShotPage, repo: ShotRepository, nav: Nav, header: LazyList
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SummaryCard(shot: Shot) {
+private fun SummaryCard(shot: Shot, brief: Boolean = false) {
     val context = LocalContext.current
     val favourites = remember { AppGraph.get(context).favourites }
     val starred by remember { favourites.shots }.collectAsState(initial = emptySet())
@@ -162,11 +163,14 @@ private fun SummaryCard(shot: Shot) {
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for ((label, value) in shotMetrics(shot)) Metric(label, value)
+                for ((label, value) in shotMetrics(shot).let { if (brief) it.take(BRIEF_METRICS) else it }) Metric(label, value)
             }
         }
     }
 }
+
+/** Ip max, Plasma, Bt, U_loop, ne, Gas: the first two rows of [shotMetrics]. */
+private const val BRIEF_METRICS = 6
 
 fun shotMetrics(s: Shot): List<Pair<String, String>> = listOf(
     "Ip max" to fmt(s.ipMaxKA, 2, "kA"),
