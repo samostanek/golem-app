@@ -107,7 +107,8 @@ class CsvSource private constructor(
             val last = parts[1].text.split('\n').lastOrNull { parseRow(it) != null }?.let(::parseRow) ?: return null
             if (last[0] <= first[0]) return null
             val maxRow = complete.drop(if (header != null) 1 else 0).maxOfOrNull { it.length } ?: 40
-            val chunk = maxOf(112L, 2L * maxRow + 16)
+            // Two longest rows and some slack: each range must hold one whole row after a cut.
+            val chunk = maxOf(64L, 2L * maxRow + 16)
 
             val anchors = mutableListOf(dataStart to first[0])
             val starts = (1 until ANCHORS).map { dataStart + it * (total - dataStart) / ANCHORS }

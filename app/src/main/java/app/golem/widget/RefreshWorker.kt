@@ -34,18 +34,39 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         } catch (e: Exception) {
             // never let notifications break the widget refresh
         }
+        val ids = GlanceAppWidgetManager(applicationContext).getGlanceIds(GolemWidget::class.java)
+        if (ids.isEmpty()) return Result.success()
         val api = AppGraph.get(applicationContext).api
-        val shot = try {
-            api.latestShot()
+        val shown = getAppWidgetState<Preferences>(applicationContext, PreferencesGlanceStateDefinition, ids.first())
+        val latest = try {
+            api.latestNumber()
         } catch (e: Exception) {
             null
         }
-        val ids = GlanceAppWidgetManager(applicationContext).getGlanceIds(GolemWidget::class.java)
-        if (ids.isEmpty()) return Result.success()
+        // The same shot as shown, with its final status: nothing in it changes any more.
+        if (latest != null && latest == shown[WidgetKeys.NUMBER] && shown[WidgetKeys.STALE] != true &&
+            shown[WidgetKeys.STATUS] in FINAL && shown[WidgetKeys.TRACE_SHOT] == latest
+        ) {
+            for (id in ids) {
+                updateAppWidgetState(applicationContext, PreferencesGlanceStateDefinition, id) { prefs ->
+                    prefs.toMutablePreferences().apply {
+                        this[WidgetKeys.FETCHED_AT] = System.currentTimeMillis()
+                        this[WidgetKeys.REFRESHING] = false
+                    }
+                }
+                GolemWidget().update(applicationContext, id)
+            }
+            return Result.success()
+        }
+        val shot = try {
+            latest?.let { api.shot(it) }
+        } catch (e: Exception) {
+            null
+        }
 
         // Traces only change with the shot number, so fetch them once per shot.
         // Ip is required for the plot; U_loop is drawn when available.
-        val traceShot = getAppWidgetState<Preferences>(applicationContext, PreferencesGlanceStateDefinition, ids.first())[WidgetKeys.TRACE_SHOT]
+        val traceShot = shown[WidgetKeys.TRACE_SHOT]
         val needTrace = shot != null && traceShot != shot.number
         suspend fun traceOrNull(signal: String) = try {
             api.trace(shot!!.number, signal, shot.tStartMs, shot.tEndMs)
@@ -89,14 +110,23 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         private const val PERIODIC = "golem-periodic"
         private const val NOW = "golem-now"
 
+        private val FINAL = setOf(app.golem.core.ShotStatus.PLASMA.name, app.golem.core.ShotStatus.NO_PLASMA.name, app.golem.core.ShotStatus.ABORTED.name)
+
         private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-        fun schedulePeriodic(context: Context) {
+        /**
+         * The 15-minute check. With mobile data turned off it waits for an unmetered network, so
+         * it doesn't even wake up for nothing on mobile data. UPDATE keeps the schedule and
+         * applies a changed setting.
+         */
+        fun schedulePeriodic(context: Context, wifiOnly: Boolean = !AppGraph.get(context).dataPolicy.mobileDataAllowed.value) {
             val req = PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(network)
+                .setConstraints(
+                    Constraints.Builder().setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build(),
+                )
                 .build()
             WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
+                .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, req)
         }
 
         fun refreshNow(context: Context) {

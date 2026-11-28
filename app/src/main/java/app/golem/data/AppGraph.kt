@@ -27,8 +27,22 @@ import kotlin.coroutines.resumeWithException
 
 /** App-wide singletons. Created lazily from the Application context. */
 class AppGraph private constructor(context: Context) {
+    private val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+    val dataPolicy = DataPolicy(context, appScope)
+    private val ranges = RangeCache(File(context.cacheDir, "ranges"), RANGE_CACHE_BYTES)
+
     val http: OkHttpClient = OkHttpClient.Builder()
         .cache(Cache(File(context.cacheDir, "http"), HTTP_CACHE_BYTES))
+        // Mobile data turned off: answer from the cache only, or fail with NoWifiException.
+        .addInterceptor { chain ->
+            if (dataPolicy.allowedNow()) return@addInterceptor chain.proceed(chain.request())
+            val resp = chain.proceed(chain.request().newBuilder().cacheControl(okhttp3.CacheControl.FORCE_CACHE).build())
+            if (resp.code == 504) {
+                resp.close()
+                throw NoWifiException()
+            }
+            resp
+        }
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .addNetworkInterceptor { chain ->
@@ -36,7 +50,12 @@ class AppGraph private constructor(context: Context) {
             // Never keep a "not found": a shot's folder is copied into place ~20 s after its files'
             // timestamps, so OkHttp would revalidate a cached 404 by its date, get "304 Not
             // Modified" and serve the 404 for good (seen with #55118).
-            if (resp.code >= 400) resp.newBuilder().header("Cache-Control", "no-store").removeHeader("Expires").build() else resp
+            if (resp.code >= 400) return@addNetworkInterceptor resp.newBuilder().header("Cache-Control", "no-store").removeHeader("Expires").build()
+            // Apache's mod_deflate tags compressed answers "<etag>-gzip" but only recognises the
+            // plain tag when asked "changed since?", so every revalidation (e.g. the 130 kB
+            // shift page) came back in full. Keep the plain tag: unchanged files now cost a 304.
+            val etag = resp.header("ETag")
+            if (etag != null && etag.endsWith("-gzip\"")) resp.newBuilder().header("ETag", etag.removeSuffix("-gzip\"") + "\"").build() else resp
         }
         .build()
 
@@ -44,8 +63,7 @@ class AppGraph private constructor(context: Context) {
     val favourites = Favourites(context)
     val sshSettings = SshSettings(context)
     val watchPrefs = app.golem.notify.WatchPrefs(context)
-    private val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
-    val live = LiveRepository(appScope, sshSettings, http)
+    val live = LiveRepository(appScope, sshSettings, http, dataPolicy)
     private val downloads = File(context.cacheDir, "downloads")
 
     /** Images go through the same client: shared disk cache and HARICA trust. */
@@ -71,28 +89,39 @@ class AppGraph private constructor(context: Context) {
     }
 
     /** Bytes used by the HTTP and download caches. */
-    fun cacheBytes(): Long = (http.cache?.size() ?: 0) + (downloads.listFiles()?.sumOf { it.length() } ?: 0)
+    fun cacheBytes(): Long = (http.cache?.size() ?: 0) + ranges.size() + (downloads.listFiles()?.sumOf { it.length() } ?: 0)
 
     fun clearCache() {
         http.cache?.evictAll()
         downloads.deleteRecursively()
+        ranges.clear()
         imageLoader.memoryCache?.clear()
         shots.clear()
     }
-    val shots = ShotRepository(api)
+    val shots = ShotRepository(api, onForget = ranges::removeShot)
 
     /**
      * [GolemApi]'s fetcher on OkHttp. Shot files never change once published, so the disk cache
      * serves them offline; the "latest" pointer and folder listings always go to the network.
      */
     private suspend fun fetch(path: String, range: String?, force: Boolean = false): Resp? {
+        val keep = range != null && !force && ranges.accepts(path)
+        if (keep) withContext(Dispatchers.IO) { ranges.get(path, range!!) }?.let { return it }
         val req = Request.Builder().url(GolemApi.BASE + path).apply {
             if (range != null) header("Range", range)
-            if (force || path.startsWith("0/") || path.endsWith("/")) header("Cache-Control", "no-cache")
+            // "max-age=0", not "no-cache": OkHttp then asks "changed since?" (ETag) and gets a
+            // tiny 304 when nothing changed, where "no-cache" downloads the whole file again.
+            // [force] does want the file again, without asking (see the 404 below).
+            if (force) header("Cache-Control", "no-cache")
+            else if (path.startsWith("0/") || path.endsWith("/")) header("Cache-Control", "max-age=0")
         }.build()
         return http.newCall(req).await().use { resp ->
-            // A 404 that came out of the cache (stored before errors were kept out of it): ask again.
-            if (resp.code in setOf(404, 410) && resp.cacheResponse != null && !force) return fetch(path, range, force = true)
+            // A 404 that came out of the cache (stored before errors were kept out of it): drop it
+            // (revalidating it only returns "304, still the same") and ask again.
+            if (resp.code in setOf(404, 410) && resp.cacheResponse != null && !force) {
+                withContext(Dispatchers.IO) { evict(GolemApi.BASE + path) }
+                return fetch(path, range, force = true)
+            }
             when (resp.code) {
                 200, 206 -> withContext(Dispatchers.IO) {
                     val total = resp.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
@@ -102,7 +131,7 @@ class AppGraph private constructor(context: Context) {
                         contentType = resp.header("Content-Type"),
                         partial = resp.code == 206,
                         totalSize = total,
-                    )
+                    ).also { if (keep && it.partial) ranges.put(path, range!!, it) }
                 }
                 // Range on an empty file.
                 416 -> Resp(body = "", totalSize = 0)
@@ -112,8 +141,14 @@ class AppGraph private constructor(context: Context) {
         }
     }
 
+    private fun evict(url: String) {
+        val it = http.cache?.urls() ?: return
+        while (it.hasNext()) if (it.next() == url) it.remove()
+    }
+
     companion object {
         const val HTTP_CACHE_BYTES = 250L * 1024 * 1024
+        const val RANGE_CACHE_BYTES = 50L * 1024 * 1024
 
         @Volatile private var instance: AppGraph? = null
 
@@ -133,7 +168,7 @@ private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont 
 }
 
 /** In-memory caches over [GolemApi], so navigating back and forth doesn't refetch. */
-class ShotRepository(val api: GolemApi) {
+class ShotRepository(val api: GolemApi, private val onForget: (Int) -> Unit = {}) {
     private val all get() = listOf(rows, shotSummaries, manifests, modules, contents, traces, listings, csvs)
 
     /** Forgets everything held in memory (after the disk cache was cleared). */
@@ -162,6 +197,7 @@ class ShotRepository(val api: GolemApi) {
 
     /** Drops what memory holds for shot [n], including "not there" answers, so a reload asks again. */
     fun forget(n: Int) {
+        onForget(n)
         shotSummaries.remove(n)
         rows.remove(n)
         manifests.remove(n)

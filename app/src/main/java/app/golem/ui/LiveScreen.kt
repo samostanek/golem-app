@@ -39,7 +39,6 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -72,14 +71,17 @@ import java.util.Locale
 import kotlin.math.log10
 import kotlin.math.pow
 
-/** Keeps the live repository running while the calling composable is on screen. */
+/**
+ * Keeps the live repository running while the calling composable is on screen and the app is
+ * in the foreground (a composition stays alive in the background; it mustn't keep polling).
+ */
 @Composable
 fun rememberLiveState(): LiveState {
     val context = LocalContext.current
     val live = remember { AppGraph.get(context).live }
-    DisposableEffect(live) {
+    androidx.lifecycle.compose.LifecycleStartEffect(live) {
         live.acquire()
-        onDispose { live.release() }
+        onStopOrDispose { live.release() }
     }
     return live.state.collectAsState().value
 }

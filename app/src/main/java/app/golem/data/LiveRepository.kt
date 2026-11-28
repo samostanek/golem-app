@@ -21,6 +21,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -70,6 +75,7 @@ class LiveRepository(
     private val scope: CoroutineScope,
     private val settings: SshSettings,
     private val http: OkHttpClient,
+    private val policy: DataPolicy,
 ) {
     private val _state = MutableStateFlow(LiveState())
     val state: StateFlow<LiveState> = _state.asStateFlow()
@@ -78,14 +84,23 @@ class LiveRepository(
     private var job: Job? = null
     private val lock = Any()
 
-    /** Starts watching; call [release] when done. Reference-counted. */
-    fun acquire() = synchronized(lock) {
+    /**
+     * Holders with the app on screen. With none (only the background watcher), the repository
+     * follows just the event log and polls status and the public page every 30 s instead of
+     * every 5–10 s, and leaves out chamber samples and operations.
+     */
+    private val visible = MutableStateFlow(0)
+
+    /** Starts watching; call [release] with the same [onScreen] when done. Reference-counted. */
+    fun acquire(onScreen: Boolean = true) = synchronized(lock) {
         holders++
+        if (onScreen) visible.update { it + 1 }
         if (job?.isActive != true) job = scope.launch { run() }
     }
 
-    fun release() = synchronized(lock) {
+    fun release(onScreen: Boolean = true) = synchronized(lock) {
         holders = (holders - 1).coerceAtLeast(0)
+        if (onScreen) visible.update { (it - 1).coerceAtLeast(0) }
         if (holders == 0) {
             job?.cancel()
             job = null
@@ -107,7 +122,21 @@ class LiveRepository(
     @Volatile private var connection: SshConnection? = null
     private val connectionMutex = Mutex()
 
-    private suspend fun run() {
+    /** Waits [ms], or less if the app comes on screen meanwhile. */
+    private suspend fun pause(ms: Long) {
+        if (visible.value > 0) delay(ms) else withTimeoutOrNull(ms) { visible.first { it > 0 } }
+    }
+
+    /** Online only while [DataPolicy] allows it; pauses (closing SSH) on mobile data otherwise. */
+    private suspend fun run() = policy.allowed.collectLatest { ok ->
+        if (ok) runOnline() else {
+            connection?.close()
+            connection = null
+            _state.update { it.copy(source = LiveSource.NONE, connecting = false, sshProblem = "Paused: not on Wi-Fi, and mobile data is off (Settings → Data use).") }
+        }
+    }
+
+    private suspend fun runOnline() {
         var backoff = 5_000L
         while (scope.isActive) {
             val config = settings.current().toConfig()
@@ -150,32 +179,40 @@ class LiveRepository(
             }
             throw IOException("event stream ended")
         }
+        // What only the screens show: chamber samples, operations and the last shift's page.
         launch {
-            c.stream(ReadOnlyCommands.SAMPLES).collect { line ->
-                LiveParsers.sample(line)?.let { s -> _state.update { it.copy(samples = (it.samples + s).takeLast(MAX_SAMPLES)) } }
-            }
-        }
-        launch {
-            while (isActive) {
-                val known = _state.value.status != null
-                val idle = _state.value.status?.shift == LiveParsers.NO_SHIFT && _state.value.events.isEmpty()
-                val previous = if (idle) runCatching { fetchPublic() }.getOrNull() else null
-                _state.update { it.copy(previousShift = previous) }
-                // Until the first status arrives we don't know whether a shift is open.
-                delay(if (known) 60_000 else 2_000)
-            }
-        }
-        launch {
-            while (isActive) {
-                val ops = LiveParsers.operations(c.exec(ReadOnlyCommands.OPERATIONS))
-                _state.update { it.copy(operations = ops) }
-                delay(30_000)
+            visible.map { it > 0 }.distinctUntilChanged().collectLatest { onScreen ->
+                if (!onScreen) return@collectLatest
+                coroutineScope {
+                    launch {
+                        c.stream(ReadOnlyCommands.SAMPLES).collect { line ->
+                            LiveParsers.sample(line)?.let { s -> _state.update { it.copy(samples = (it.samples + s).takeLast(MAX_SAMPLES)) } }
+                        }
+                    }
+                    launch {
+                        while (isActive) {
+                            val known = _state.value.status != null
+                            val idle = _state.value.status?.shift == LiveParsers.NO_SHIFT && _state.value.events.isEmpty()
+                            val previous = if (idle) runCatching { fetchPublic() }.getOrNull() else null
+                            _state.update { it.copy(previousShift = previous) }
+                            // Until the first status arrives we don't know whether a shift is open.
+                            delay(if (known) 60_000 else 2_000)
+                        }
+                    }
+                    launch {
+                        while (isActive) {
+                            val ops = LiveParsers.operations(c.exec(ReadOnlyCommands.OPERATIONS))
+                            _state.update { it.copy(operations = ops) }
+                            delay(30_000)
+                        }
+                    }
+                }
             }
         }
         while (isActive) {
             val status = LiveParsers.status(c.exec(ReadOnlyCommands.STATUS))
             _state.update { it.copy(status = status, updatedAt = Instant.now()) }
-            delay(5_000)
+            pause(if (visible.value > 0) 5_000 else 30_000)
             if (!c.isConnected) throw IOException("disconnected")
         }
     }
@@ -193,13 +230,16 @@ class LiveRepository(
             } catch (e: IOException) {
                 _state.update { it.copy(source = LiveSource.NONE) }
             }
-            delay(10_000)
+            pause(if (visible.value > 0) 10_000 else 30_000)
         }
     }
 
-    /** The public shift page, parsed (null if unavailable). */
+    /**
+     * The public shift page, parsed (null if unavailable). It's 130 kB (21 kB compressed), so it's
+     * revalidated by ETag ("max-age=0"): unchanged, it costs a few hundred bytes.
+     */
     suspend fun fetchPublic(): PublicLive? = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url(PUBLIC_LIVE).header("Cache-Control", "no-cache").build()
+        val req = Request.Builder().url(PUBLIC_LIVE).header("Cache-Control", "max-age=0").build()
         http.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string()?.let(PublicLive::parse) else null }
     }
 
@@ -230,6 +270,7 @@ class LiveRepository(
 
     suspend fun shiftEvents(shift: Int): Result<List<ShiftEvent>>? {
         val config = settings.current().toConfig() ?: return null
+        if (!policy.allowedNow()) return Result.failure(NoWifiException())
         return connectionMutex.withLock {
             runCatching {
                 shiftEventsCache[shift]?.takeIf { it.first > System.currentTimeMillis() - 60_000 }?.let { return@runCatching it.second }

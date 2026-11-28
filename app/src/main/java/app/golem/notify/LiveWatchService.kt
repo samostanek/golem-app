@@ -92,8 +92,12 @@ class LiveWatchService : Service() {
 
     private fun watch() {
         val graph = AppGraph.get(this)
-        graph.live.acquire()
+        graph.live.acquire(onScreen = false)
         var idleSince: Long? = null
+        // On mobile data with mobile data turned off: stop; the 15-minute job restarts it on Wi-Fi.
+        scope.launch {
+            graph.dataPolicy.allowed.collect { if (!it) stopSelf() }
+        }
         scope.launch {
             val errorChecks = mutableSetOf<Int>()
             graph.live.state.map(::snapshot).distinctUntilChanged().collect { snap ->
@@ -121,7 +125,7 @@ class LiveWatchService : Service() {
     }
 
     override fun onDestroy() {
-        if (running) AppGraph.get(this).live.release()
+        if (running) AppGraph.get(this).live.release(onScreen = false)
         scope.cancel()
         super.onDestroy()
     }
@@ -141,6 +145,7 @@ class LiveWatchService : Service() {
             val prefs = AppGraph.get(context).watchPrefs
             val s = prefs.current()
             if (!s.backgroundWatch || !s.anyNotifications || !Notifier.canPost(context)) return
+            if (!AppGraph.get(context).dataPolicy.allowedNow()) return
             if (session != null && prefs.stoppedSession() == session) return
             try {
                 ContextCompat.startForegroundService(context, Intent(context, LiveWatchService::class.java))

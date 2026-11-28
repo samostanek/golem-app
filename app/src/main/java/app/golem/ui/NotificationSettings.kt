@@ -131,7 +131,7 @@ fun NotificationSettings() {
 }
 
 @Composable
-private fun Toggle(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Toggle(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = { Text(description) },

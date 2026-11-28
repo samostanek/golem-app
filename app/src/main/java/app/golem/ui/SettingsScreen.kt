@@ -56,6 +56,21 @@ fun SettingsScreen(onAddWidget: (() -> Unit)?, nav: Nav) {
                 modifier = Modifier.clickable(onClick = nav.sshSettings),
             )
             NotificationSettings()
+            SectionTitle("Data use")
+            val mobile by graph.dataPolicy.mobileDataAllowed.collectAsState()
+            val metered by graph.dataPolicy.metered.collectAsState()
+            Toggle(
+                "Use mobile data",
+                (if (mobile) "The app goes online on any network. " else "Off: on mobile data the app shows only what it has cached; " +
+                    "the live monitor, notifications and the widget pause until Wi-Fi. ") +
+                    if (metered) "Now on mobile data (or a metered network)." else "Now on Wi-Fi or offline.",
+                mobile,
+            ) { v ->
+                scope.launch {
+                    graph.dataPolicy.setMobileDataAllowed(v)
+                    app.golem.widget.RefreshWorker.schedulePeriodic(context, wifiOnly = !v)
+                }
+            }
             SectionTitle("Offline cache")
             ListItem(
                 headlineContent = { Text("Cached shot data") },

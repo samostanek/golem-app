@@ -107,6 +107,25 @@ held (with the charge tolerance), the charger, working gas requested → before 
 stabilization switches and waveforms, and the trigger sequence on a time line. Fields that are
 missing are left out, so older or newer records give fewer lines rather than errors.
 
+## Data use
+
+Settings → **Use mobile data**: when off, the app goes online only on unmetered networks (Wi-Fi). On mobile
+data, every HTTP request is answered from the cache or fails with "Not on Wi-Fi". The live monitor and the
+background watcher pause, and the 15-minute job waits for Wi-Fi.
+
+What keeps the traffic down:
+- Revalidation by ETag ("max-age=0", not "no-cache"), so an unchanged file costs a 304. The server's
+  mod_deflate tags compressed answers `<etag>-gzip` but only matches the plain tag; the app strips the suffix.
+  Before that, the 130 kB shift page was downloaded in full on every poll.
+- Range answers (sampled plot rows, the head of `discharge.json`) of published shots are kept on disk
+  (`RangeCache`, 50 MB). OkHttp never caches partial responses.
+- The live monitor runs only while the app is on screen. The background watcher follows just the event log, and
+  polls status and the public page every 30 s, with no chamber samples or operations. SSH uses zlib compression.
+- The widget job doesn't re-read a shot whose status is final.
+
+`discharge.json` (≈ 690 kB, which the server doesn't compress) is still read once per shot you open. It's
+cached afterwards.
+
 ## Data access notes
 
 - `shotdir/0/shot_no` is the latest shot, published when the discharge completes. It is never read

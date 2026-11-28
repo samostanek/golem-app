@@ -57,15 +57,15 @@ class SshConnection(private val config: SshConfig, private val trusted: TrustedH
         val target = config.target
         val jump = config.jump
         session = if (jump == null) {
-            open(target, target.host, target.port, target.hostPort, timeoutMs)
+            open(target, target.host, target.port, target.hostPort, timeoutMs, compress = true)
         } else {
             val j = open(jump, jump.host, jump.port, jump.hostPort, timeoutMs).also { jumpSession = it }
             val localPort = j.setPortForwardingL(0, target.host, target.port)
-            open(target, "127.0.0.1", localPort, target.hostPort, timeoutMs)
+            open(target, "127.0.0.1", localPort, target.hostPort, timeoutMs, compress = true)
         }
     }
 
-    private fun open(login: SshEndpoint, host: String, port: Int, alias: String, timeoutMs: Int): Session {
+    private fun open(login: SshEndpoint, host: String, port: Int, alias: String, timeoutMs: Int, compress: Boolean = false): Session {
         val repo = CheckingRepository(trusted)
         jsch.hostKeyRepository = repo
         val s = jsch.getSession(login.user, host, port)
@@ -74,6 +74,13 @@ class SshConnection(private val config: SshConfig, private val trusted: TrustedH
         s.userInfo = PasswordUserInfo(login.password)
         s.setConfig("StrictHostKeyChecking", "yes")
         s.setConfig("PreferredAuthentications", "password,keyboard-interactive")
+        // tG's answers are JSON and log text: zlib shrinks them several times. Falls back to
+        // none if the server doesn't offer it. (Only on the target; through a jump host the
+        // tunnel already carries compressed data.)
+        if (compress) {
+            s.setConfig("compression.s2c", "zlib@openssh.com,zlib,none")
+            s.setConfig("compression.c2s", "zlib@openssh.com,zlib,none")
+        }
         s.setServerAliveInterval(15_000)
         s.setServerAliveCountMax(3)
         try {
