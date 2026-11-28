@@ -109,7 +109,7 @@ missing are left out, so older or newer records give fewer lines rather than err
 
 ## Data use
 
-Settings → **Use mobile data**: when off, the app goes online only on unmetered networks (Wi-Fi). On mobile
+Settings → **Use mobile data** (off by default): when off, the app goes online only on unmetered networks (Wi-Fi). On mobile
 data, every HTTP request is answered from the cache or fails with "Not on Wi-Fi". The live monitor and the
 background watcher pause, and the 15-minute job waits for Wi-Fi.
 

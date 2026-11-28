@@ -29,9 +29,9 @@ class DataPolicy(context: Context, scope: CoroutineScope) {
     private val key = booleanPreferencesKey("use_mobile_data")
     private val cm = context.getSystemService(ConnectivityManager::class.java)
 
-    /** The user's setting; on by default. */
-    val mobileDataAllowed: StateFlow<Boolean> = store.data.map { it[key] ?: true }
-        .stateIn(scope, SharingStarted.Eagerly, runBlocking { store.data.first()[key] ?: true })
+    /** The user's setting; off by default (Wi-Fi only). */
+    val mobileDataAllowed: StateFlow<Boolean> = store.data.map { it[key] ?: false }
+        .stateIn(scope, SharingStarted.Eagerly, runBlocking { store.data.first()[key] ?: false })
 
     private val _metered = MutableStateFlow(activeMetered())
     /** The default network costs data (mobile, metered hotspot). False when offline. */
