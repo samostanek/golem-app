@@ -53,6 +53,15 @@ interface ModuleHandler {
     /** Unit of a headerless "t, value" CSV such as "Ip.csv". */
     fun signalUnit(file: String): String? = null
 
+    /**
+     * Ids of Conductor series ([app.golem.core.SeriesSet.id], e.g. "wave:waveform") that [Cards]
+     * already plots; the generic page leaves them out instead of plotting them again.
+     */
+    fun shownSeries(m: ModuleInfo): Set<String> = emptySet()
+
+    /** Unit of a series column the record gives none for, e.g. a programmed waveform's ("wave:waveform" → "V"). */
+    fun seriesUnit(seriesId: String): String? = null
+
     /** Cards shown above the generic sections. */
     @Composable
     fun Cards(ctx: ModuleContext) {}

@@ -102,7 +102,9 @@ fun ModuleScreen(n: Int, id: String, repo: ShotRepository, nav: Nav) {
                     stderr?.takeIf { (it.sizeBytes ?: 1) > 0 }?.let { repo.api.text(it.path)?.let(ErrorRules::hasTraceback) } ?: false
                 }
                 val handler = remember(m.id) { ModuleHandlers.forModule(m) }
-                val series = remember(m.id) { EvidenceSeries.find(m.phases, m.parameters) }
+                // Series a custom handler already plots aren't plotted again below.
+                val shown = remember(m.id, contents is Load.Ok) { if (contents is Load.Ok) handler?.shownSeries(m).orEmpty() else emptySet() }
+                val series = remember(m.id, shown) { EvidenceSeries.find(m.phases, m.parameters).filter { it.id !in shown } }
                 val recorded = series.filter { !it.isWaveform }
                 val waveforms = series.filter { it.isWaveform }
                 val shot = rememberLoad(n) { repo.shot(n) }
@@ -138,7 +140,11 @@ fun ModuleScreen(n: Int, id: String, repo: ShotRepository, nav: Nav) {
                             val points = EvidenceSeries.parseWaveform(v)?.size
                             QuantityRow(
                                 q?.description?.let { "$k — $it" } ?: k,
-                                if (points != null) "$points set points, plotted below" else v + (q?.displayUnit?.let { " $it" } ?: ""),
+                                when {
+                                    points == null -> v + (q?.displayUnit?.let { " $it" } ?: "")
+                                    "wave:$k" in shown -> "$points set points, plotted above"
+                                    else -> "$points set points, plotted below"
+                                },
                             )
                         }
                     }

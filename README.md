@@ -105,6 +105,12 @@ Also without per-module code, a module page shows:
 - **Figures:** images Conductor saved for the module (e.g. a scope's `screenshot.bmp`). Any step
   key ending in `capture_file` or `screenshot` names a file (e.g. `stabilization_capture_file`).
 
+Every plot (CSV files and Conductor's series alike) opens in one plot page. Its **+** lists every time
+trace of the same module (analysis CSVs, Conductor's capture files, recorded series, programmed
+waveforms), the basic diagnostics and CSVs in the same folder. Traces of one unit share a scale when
+their sizes are similar; kA next to A is shown in A. A custom handler names the series its cards already
+plot (`ModuleHandler.shownSeries`), and the generic sections leave them out.
+
 The shot page's **Machine setup** card reads the infrastructure modules: bank voltage requested →
 held (with the charge tolerance), working gas requested → before the shot, the stabilization
 switches and waveforms (V), the real-time PID (setpoint plateau, Ki, tracking, bitstream), and the

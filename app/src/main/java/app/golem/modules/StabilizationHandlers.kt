@@ -12,12 +12,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.golem.core.DischargeManifest
 import app.golem.core.LoadedChannel
+import app.golem.core.ModuleInfo
 import app.golem.core.Sample
 import app.golem.core.StabilizationReader
 import app.golem.core.StepOutcome
 import app.golem.plot.PlotLine
 import app.golem.plot.TracePlot
 import app.golem.ui.LabelValue
+import app.golem.ui.PlotRef
 import app.golem.ui.Load
 import app.golem.ui.rememberLoad
 import java.util.Locale
@@ -50,6 +52,9 @@ private fun StabCard(title: String, onClick: (() -> Unit)? = null, content: @Com
 private fun ipLine(ctx: ShotContext, scale: Float = 1f, label: String = "Ip"): PlotLine? =
     ctx.ipKa?.let { s -> PlotLine(label, if (scale == 1f) s else s.map { Sample(it.t, it.v * scale) }, MaterialTheme.colorScheme.outline, fill = true, strokeDp = 1f) }
 
+/** BasicDiagnostics' plasma current, for overlaying on the plot page. */
+private fun ipCsv(n: Int) = "$n/Diagnostics/BasicDiagnostics/Results/Ip.csv"
+
 private fun steps(list: List<StepOutcome>) = list.joinToString(" → ") { (it.outcome ?: it.step).replace('_', ' ') }
 
 private fun loadedText(l: LoadedChannel) = listOfNotNull(
@@ -70,6 +75,9 @@ private fun switchText(s: String?) = when (s) { "on" -> "on"; "off" -> "off"; nu
 object CurrentStabilizationHandler : ModuleHandler {
     override val conductorId = StabilizationReader.CURRENT
 
+    override fun shownSeries(m: ModuleInfo) = setOf("wave:waveform")
+    override fun seriesUnit(seriesId: String) = if (seriesId.startsWith("wave:")) "V" else null
+
     @Composable
     override fun Cards(ctx: ModuleContext) {
         val sc = rememberShotContext(ctx) ?: return
@@ -77,7 +85,11 @@ object CurrentStabilizationHandler : ModuleHandler {
         val on = cs.main == "on"
         StabCard(
             if (on) "Current stabilization on · tap to explore" else "Current stabilization off",
-            onClick = cs.waveform?.let { { ctx.nav.series(ctx.shot, ctx.module.id, "wave:waveform") } },
+            onClick = cs.waveform?.let {
+                {
+                    ctx.nav.plot(listOfNotNull(PlotRef.series(ctx.shot, ctx.module.id, "wave:waveform"), sc.ipKa?.let { ipCsv(ctx.shot) }))
+                }
+            },
         ) {
             cs.waveform?.let { w ->
                 TracePlot(
@@ -99,6 +111,9 @@ object CurrentStabilizationHandler : ModuleHandler {
 object PositionStabilizationHandler : ModuleHandler {
     override val conductorId = StabilizationReader.POSITION
 
+    override fun shownSeries(m: ModuleInfo) = setOf("wave:radial_waveform", "wave:vertical_waveform")
+    override fun seriesUnit(seriesId: String) = if (seriesId.startsWith("wave:")) "V" else null
+
     @Composable
     override fun Cards(ctx: ModuleContext) {
         val sc = rememberShotContext(ctx) ?: return
@@ -106,7 +121,11 @@ object PositionStabilizationHandler : ModuleHandler {
         val title = if (ps.main == "on") "Position stabilization on · " + ps.axes.joinToString(" · ") { "${it.name} ${switchText(it.switch)}" }
         else "Position stabilization ${switchText(ps.main)}"
         val colors = mapOf("radial" to MaterialTheme.colorScheme.primary, "vertical" to MaterialTheme.colorScheme.tertiary)
-        StabCard(title) {
+        val waveRefs = ps.axes.filter { it.waveform != null }.map { PlotRef.series(ctx.shot, ctx.module.id, "wave:${it.name}_waveform") }
+        StabCard(
+            if (waveRefs.isNotEmpty()) "$title · tap to explore" else title,
+            onClick = if (waveRefs.isEmpty()) null else { { ctx.nav.plot(waveRefs + listOfNotNull(sc.ipKa?.let { ipCsv(ctx.shot) })) } },
+        ) {
             val waves = ps.axes.mapNotNull { a ->
                 a.waveform?.let { w ->
                     val active = ps.main == "on" && a.switch == "on"
@@ -127,11 +146,6 @@ object PositionStabilizationHandler : ModuleHandler {
                 LabelValue(a.name.replaceFirstChar(Char::uppercaseChar), parts.joinToString(" · "))
             }
             if (ps.steps.isNotEmpty()) LabelValue("Steps", steps(ps.steps))
-            if (ps.axes.any { it.waveform != null }) Text(
-                "Tap a waveform under Programmed waveforms to explore it.",
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
         }
     }
 }
@@ -140,11 +154,24 @@ object PositionStabilizationHandler : ModuleHandler {
 object RealTimePidHandler : ModuleHandler {
     override val conductorId = StabilizationReader.PID
 
+    // Both scope previews (their other columns are a tap away) and both waveforms.
+    override fun shownSeries(m: ModuleInfo) =
+        setOf("collecting/samples", "collecting/stabilization_samples", "wave:FPGA_waveform", "wave:waveform_FF")
+
+    // The setpoint is a plasma current; the feed-forward's unit isn't recorded.
+    override fun seriesUnit(seriesId: String) = if (seriesId == "wave:FPGA_waveform") "A" else null
+
     @Composable
     override fun Cards(ctx: ModuleContext) {
         val sc = rememberShotContext(ctx) ?: return
         val pid = sc.manifest?.let(StabilizationReader::pid) ?: return
+        val n = ctx.shot
+        val id = ctx.module.id
         fun path(file: String?) = file?.let { f -> ctx.module.conductorFiles.firstOrNull { it.name == f }?.path }
+        /** Column [csvColumn] of the full-resolution capture, else [key] of the preview in the record. */
+        fun signal(capture: app.golem.core.PidCapture, seriesId: String, key: String, csvColumn: String): String? =
+            path(capture.file)?.let { PlotRef.csv(it, listOf(csvColumn)) }
+                ?: capture.preview?.takeIf { p -> p.columns.any { it.key == key } }?.let { PlotRef.series(n, id, seriesId, listOf(key)) }
 
         StabCard(pid.mode.label) {
             pid.ki?.let { LabelValue("Ki", num(it)) }
@@ -175,11 +202,12 @@ object RealTimePidHandler : ModuleHandler {
         val rec = pid.signallab.preview?.columns?.firstOrNull { it.key == "ip_reconstructed" }
         val setpoint = pid.setpoint?.takeIf { !it.isFlatZero }
         if (rec != null || setpoint != null) {
-            val csv = path(pid.signallab.file)
-            StabCard(
-                "Plasma current vs setpoint" + if (csv != null) " · tap for full resolution" else "",
-                onClick = csv?.let { { ctx.nav.plot(listOf(it)) } },
-            ) {
+            val refs = listOfNotNull(
+                signal(pid.signallab, "collecting/samples", "ip_reconstructed", "ip_reconstructed_A"),
+                setpoint?.let { PlotRef.series(n, id, "wave:FPGA_waveform") },
+                sc.ipKa?.let { ipCsv(n) },
+            )
+            StabCard("Plasma current vs setpoint · tap to explore", onClick = { ctx.nav.plot(refs) }) {
                 TracePlot(
                     listOfNotNull(
                         ipLine(sc, scale = 1000f, label = "Ip (BasicDiagnostics)"),
@@ -198,11 +226,12 @@ object RealTimePidHandler : ModuleHandler {
         val ctrl = pid.signallab.preview?.columns?.firstOrNull { it.key == "signallab_ctrl" }
         val amp = pid.amplifier.preview?.columns?.firstOrNull { it.key == "aetechron_current" }
         if (ctrl != null || amp != null) {
-            val csv = path(pid.amplifier.file) ?: path(pid.signallab.file)
-            StabCard(
-                "Actuator" + if (csv != null) " · tap for full resolution" else "",
-                onClick = csv?.let { { ctx.nav.plot(listOf(it)) } },
-            ) {
+            val refs = listOfNotNull(
+                signal(pid.amplifier, "collecting/stabilization_samples", "aetechron_current", "aetechron_current_A"),
+                signal(pid.signallab, "collecting/samples", "signallab_ctrl", "signallab_ctrl_v"),
+                pid.feedForward?.let { PlotRef.series(n, id, "wave:waveform_FF") },
+            )
+            StabCard("Actuator · tap to explore", onClick = { ctx.nav.plot(refs) }) {
                 TracePlot(
                     listOfNotNull(
                         amp?.let { PlotLine("AE Techron [A]", it.samples, MaterialTheme.colorScheme.tertiary, fill = true, strokeDp = 1.5f) },

@@ -43,7 +43,7 @@ import app.golem.plot.TracePlot
 
 /**
  * A series Conductor recorded (or a programmed waveform), as a small plot of its main columns.
- * Tapping opens [SeriesPlotScreen].
+ * Tapping opens it in [PlotScreen].
  */
 @Composable
 fun SeriesCard(set: SeriesSet, onOpen: () -> Unit, marks: Pair<Double?, Double?> = null to null) {
@@ -73,89 +73,6 @@ fun SeriesCard(set: SeriesSet, onOpen: () -> Unit, marks: Pair<Double?, Double?>
                 zeroBased = set.includesZero(main),
                 markStart = marks.first, markEnd = marks.second,
             )
-        }
-    }
-}
-
-/** Every series of a module of a shot, found again from Conductor's record. */
-suspend fun seriesOf(repo: ShotRepository, n: Int, moduleId: String): List<SeriesSet> {
-    val m = repo.module(n, moduleId) ?: return emptyList()
-    return EvidenceSeries.find(m.phases, m.parameters)
-}
-
-/** Interactive plot of one [SeriesSet] of a module, with a chip per column. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SeriesPlotScreen(n: Int, moduleId: String, seriesId: String, repo: ShotRepository, nav: Nav) {
-    val load = rememberLoad(Triple(n, moduleId, seriesId)) {
-        val set = seriesOf(repo, n, moduleId).firstOrNull { it.id == seriesId } ?: error("Series $seriesId not found")
-        val shot = runCatching { repo.shot(n) }.getOrNull()
-        set to listOfNotNull(shot?.tStartMs?.toFloat(), shot?.tEndMs?.toFloat())
-    }
-    val module = (load as? Load.Ok)?.value?.first
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("#$n · " + (module?.title ?: seriesId), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = nav.back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-            )
-        },
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            FullScreenLoaded(load) {
-                val (set, plasma) = (load as Load.Ok).value
-                SeriesPlot(set, if (set.timeUnit == "ms") plasma else emptyList())
-            }
-        }
-    }
-}
-
-@Composable
-private fun SeriesPlot(set: SeriesSet, marks: List<Float>) {
-    val palette = plotPalette()
-    val defaults = set.mainColumns.map { set.columns.indexOf(it) }.toSet()
-    var selected by rememberSaveable(set.id) { mutableStateOf(defaults.toList()) }
-    val source = remember(set.id) { MemorySource.of(set) }
-    val chosen = selected.sorted().map { set.columns[it] }
-    val traces = selected.sorted().mapIndexed { i, c ->
-        val col = set.columns[c]
-        PlotTrace("${set.id}#$c", col.name, col.unit, palette[i % palette.size], source, c)
-    }
-    val state = remember(set.id) { PlotState(source.tFirst..source.tLast) }
-    Column(Modifier.fillMaxSize()) {
-        if (state.zoomed) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { state.reset() }) { Icon(Icons.Filled.ZoomOutMap, "Show the whole record") }
-        }
-        InteractivePlot(
-            traces, state, Modifier.fillMaxWidth().weight(1f).padding(horizontal = 4.dp, vertical = 8.dp),
-            marks = marks, timeUnit = set.timeUnit ?: "", sharedScale = EvidenceSeries.sameScale(chosen),
-        )
-        Text(
-            "Pinch to zoom · drag to pan · tap for values · double-tap to reset" +
-                if (set.isWaveform) " · values between set points are interpolated linearly" else "",
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-        if (set.columns.size > 1) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                set.columns.forEachIndexed { c, col ->
-                    val on = c in selected
-                    FilterChip(
-                        selected = on,
-                        onClick = { if (!on) selected = selected + c else if (selected.size > 1) selected = selected - c },
-                        label = { Text(col.name + (col.unit?.let { " [$it]" } ?: "")) },
-                    )
-                }
-            }
-        }
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            traces.forEach { t ->
-                Text("— ${t.label}${t.unit?.let { " [$it]" } ?: ""}", color = t.color, style = MaterialTheme.typography.labelMedium)
-            }
         }
     }
 }

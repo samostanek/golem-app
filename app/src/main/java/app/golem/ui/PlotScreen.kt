@@ -41,8 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.golem.core.CsvSource
-import app.golem.core.FileKind
+import app.golem.core.ScaledSource
 import app.golem.core.Units
 import app.golem.data.ShotRepository
 import app.golem.modules.ModuleHandlers
@@ -51,49 +50,63 @@ import app.golem.plot.PlotState
 import app.golem.plot.PlotTrace
 
 /**
- * Interactive plot of one or more CSV files of the shot server. Each file contributes its
- * selected value columns; more files of the same shot can be overlaid.
+ * Interactive plot of one or more sources of a shot ([PlotRef]): CSV files of the shot server or
+ * series from Conductor's record. Each contributes its selected columns; more can be overlaid,
+ * including every time trace of the module the plot belongs to.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlotScreen(initialPaths: List<String>, repo: ShotRepository, nav: Nav) {
     val paths = remember { mutableStateListOf(*initialPaths.toTypedArray()) }
-    val sources = remember { mutableStateMapOf<String, CsvSource?>() }
-    // Selected value columns per file (default: the first).
+    val sources = remember { mutableStateMapOf<String, Resolved?>() }
+    // Selected value columns per source (default: what the ref asks for, else the main ones).
     val selected = rememberSaveable(saver = selectionSaver) { mutableStateMapOf<String, Set<Int>>() }
     var adding by remember { mutableStateOf(false) }
-    val shot = initialPaths.firstOrNull()?.substringBefore('/')?.toIntOrNull()
+    val shot = initialPaths.firstNotNullOfOrNull(PlotRef::shot)
     val marks = rememberLoad(shot) {
         shot?.let { repo.shot(it) }?.let { listOfNotNull(it.tStartMs?.toFloat(), it.tEndMs?.toFloat()) }.orEmpty()
     }
 
     for (p in paths) {
-        androidx.compose.runtime.LaunchedEffect(p) { if (p !in sources) sources[p] = runCatching { repo.csv(p) }.getOrNull() }
+        androidx.compose.runtime.LaunchedEffect(p) {
+            if (p !in sources) {
+                val r = runCatching { resolvePlotRef(p, repo) }.getOrNull()
+                sources[p] = r
+                if (r != null && selected[p] == null) selected[p] = r.defaults
+            }
+        }
     }
     val palette = plotPalette()
-    val traces = paths.flatMap { p ->
-        val src = sources[p] ?: return@flatMap emptyList()
-        (selected[p] ?: setOf(0)).sorted().mapNotNull { c ->
-            val column = src.columns.getOrNull(c) ?: return@mapNotNull null
-            val (name, unit) = Units.split(column)
-            val file = p.substringAfterLast('/').removeSuffix(".csv")
-            PlotTrace(
-                key = "$p#$c",
-                label = if (src.columns.size == 1) file else name,
-                unit = unit ?: ModuleHandlers.signalUnit(p),
-                color = Color.Unspecified,
-                source = src,
-                column = c,
-            )
+    class Raw(val key: String, val label: String, val unit: String?, val source: app.golem.core.SignalSource, val column: Int)
+    val raw = paths.flatMap { p ->
+        val r = sources[p] ?: return@flatMap emptyList()
+        (selected[p] ?: r.defaults).sorted().mapNotNull { c ->
+            val column = r.source.columns.getOrNull(c) ?: return@mapNotNull null
+            val name = if (PlotRef.seriesOf(p) == null) Units.split(column).first else column
+            Raw("$p#$c", if (r.source.columns.size == 1) r.title else name, r.units.getOrNull(c), r.source, c)
         }
-    }.mapIndexed { i, t -> PlotTrace(t.key, t.label, t.unit, palette[i % palette.size], t.source, t.column) }
+    }
+    // Same quantity with different prefixes (kA next to A): show all in the base unit.
+    val mixed = raw.mapNotNull { it.unit }.groupBy { Units.base(it).first }.filterValues { it.distinct().size > 1 }.keys
+    val traces = raw.mapIndexed { i, t ->
+        val (baseUnit, factor) = t.unit?.let(Units::base) ?: (null to 1.0)
+        val convert = baseUnit != null && baseUnit in mixed && factor != 1.0
+        PlotTrace(
+            t.key, t.label, if (convert) baseUnit else t.unit, palette[i % palette.size],
+            if (convert) ScaledSource(t.source, factor.toFloat()) else t.source, t.column,
+        )
+    }
+    val sharedScale = rememberSharedScale(traces)
+    val allInMs = paths.all { sources[it]?.timeInMs != false }
 
     val ready = traces.isNotEmpty()
     val full = if (ready) traces.minOf { it.source.tFirst }..traces.maxOf { it.source.tLast } else 0f..1f
     val state = remember(ready) { PlotState(full) }
     if (state.full != full && ready) {
+        // Asked before widening: a source that loads later must not leave the old range "zoomed".
+        val wasZoomed = state.zoomed
         state.full = full
-        if (!state.zoomed) state.view = full
+        if (!wasZoomed) state.view = full
     }
 
     Scaffold(
@@ -101,7 +114,7 @@ fun PlotScreen(initialPaths: List<String>, repo: ShotRepository, nav: Nav) {
             TopAppBar(
                 title = {
                     Text(
-                        (shot?.let { "#$it · " } ?: "") + paths.joinToString(", ") { it.substringAfterLast('/').removeSuffix(".csv") },
+                        (shot?.let { "#$it · " } ?: "") + paths.joinToString(", ") { sources[it]?.title ?: PlotRef.base(it).substringAfterLast('/').removeSuffix(".csv") },
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 },
@@ -116,35 +129,41 @@ fun PlotScreen(initialPaths: List<String>, repo: ShotRepository, nav: Nav) {
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (!ready) {
                 val failed = paths.isNotEmpty() && paths.all { it in sources && sources[it] == null }
-                if (failed) Text("No plottable \"time, value\" rows in this file.", Modifier.padding(16.dp))
+                if (failed) Text("Nothing plottable here.", Modifier.padding(16.dp))
                 else Loaded(Load.Loading) {}
             } else {
                 InteractivePlot(
                     traces, state, Modifier.fillMaxWidth().weight(1f).padding(horizontal = 4.dp, vertical = 8.dp),
-                    marks = (marks as? Load.Ok)?.value.orEmpty(),
+                    marks = if (allInMs) (marks as? Load.Ok)?.value.orEmpty() else emptyList(),
+                    timeUnit = if (allInMs) "ms" else "",
+                    sharedScale = sharedScale,
                 )
                 Text(
-                    "Pinch to zoom · drag to pan · tap for values · double-tap to reset",
+                    "Pinch to zoom · drag to pan · tap for values · double-tap to reset" +
+                        if (paths.any { sources[it]?.isWaveform == true }) " · waveforms are interpolated linearly between set points" else "",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
             LazyColumn(Modifier.fillMaxWidth().weight(0.55f)) {
                 items(paths.toList(), key = { it }) { p ->
-                    val src = sources[p]
+                    val r = sources[p]
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(p.substringAfter('/'), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (paths.size > 1) IconButton(onClick = { paths.remove(p); selected.remove(p) }) { Icon(Icons.Filled.Close, "Remove") }
+                            Text(
+                                if (PlotRef.seriesOf(p) != null) r?.title ?: "Recorded by Conductor" else PlotRef.base(p).substringAfter('/'),
+                                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            if (paths.size > 1) IconButton(onClick = { paths.remove(p); selected.remove(p); sources.remove(p) }) { Icon(Icons.Filled.Close, "Remove") }
                         }
-                        if (src != null && src.columns.size > 1) {
+                        if (r != null && r.source.columns.size > 1) {
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                src.columns.forEachIndexed { c, name ->
-                                    val on = c in (selected[p] ?: setOf(0))
+                                r.source.columns.forEachIndexed { c, name ->
+                                    val cur = selected[p] ?: r.defaults
+                                    val on = c in cur
                                     FilterChip(
                                         selected = on,
                                         onClick = {
-                                            val cur = selected[p] ?: setOf(0)
                                             val next = if (on) cur - c else cur + c
                                             if (next.isNotEmpty()) selected[p] = next
                                         },
@@ -168,6 +187,26 @@ fun PlotScreen(initialPaths: List<String>, repo: ShotRepository, nav: Nav) {
     if (adding) AddSignalDialog(paths.toList(), repo, onDismiss = { adding = false }, onAdd = { adding = false; if (it !in paths) paths += it })
 }
 
+/**
+ * One scale for all traces when they share a unit and their peaks are within a factor of 20
+ * (setpoint and plasma current, three bank voltages), else one scale per trace.
+ */
+@Composable
+private fun rememberSharedScale(traces: List<PlotTrace>): Boolean {
+    val units = traces.map { it.unit }.distinct()
+    val keys = traces.map { it.key }
+    var shared by remember(keys, units) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(keys, units) {
+        shared = false
+        if (traces.size < 2 || units.size != 1 || units[0] == null) return@LaunchedEffect
+        val peaks = traces.mapNotNull { t ->
+            runCatching { t.source.window(column = t.column, n = 200) }.getOrNull()?.maxOfOrNull { kotlin.math.abs(it.v) }?.takeIf { it > 0f }
+        }
+        shared = peaks.isEmpty() || peaks.max() / peaks.min() <= 20f
+    }
+    return shared
+}
+
 @Composable
 internal fun plotPalette(): List<Color> = listOf(
     MaterialTheme.colorScheme.primary,
@@ -178,29 +217,29 @@ internal fun plotPalette(): List<Color> = listOf(
     MaterialTheme.colorScheme.secondary,
 )
 
-/** Lists CSVs next to the plotted ones, plus the shot's basic diagnostics. */
+/** Every time trace of the plot's module, the basic diagnostics and CSVs in the same folders. */
 @Composable
 private fun AddSignalDialog(paths: List<String>, repo: ShotRepository, onDismiss: () -> Unit, onAdd: (String) -> Unit) {
-    val shot = paths.firstOrNull()?.substringBefore('/')
-    val candidates = rememberLoad(paths.joinToString()) {
-        val dirs = (paths.map { it.substringBeforeLast('/') + "/" } + listOfNotNull(shot?.let { "$it/Diagnostics/BasicDiagnostics/Results/" })).distinct()
-        dirs.flatMap { d -> repo.listing(d).orEmpty().filter { it.kind == FileKind.CSV }.map { d + it.name } }
-            .filter { it !in paths }.distinct()
-    }
+    val candidates = rememberLoad(paths.joinToString()) { plotCandidates(paths, repo) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Overlay a signal") },
         text = {
             Loaded(candidates) { list ->
-                if (list.isEmpty()) Text("No other CSV files nearby.")
+                if (list.isEmpty()) Text("No other signals found.")
                 else LazyColumn {
-                    items(list) { p ->
-                        ListItem(
-                            headlineContent = { Text(p.substringAfterLast('/')) },
-                            supportingContent = { Text(p.substringAfter('/').substringBeforeLast('/'), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingContent = { Icon(Icons.AutoMirrored.Filled.ShowChart, null) },
-                            modifier = Modifier.clickable { onAdd(p) },
-                        )
+                    list.groupBy { it.group }.forEach { (group, items) ->
+                        item(key = "g-$group") {
+                            Text(group, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                        }
+                        items(items, key = { it.ref }) { c ->
+                            ListItem(
+                                headlineContent = { Text(c.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                supportingContent = { Text(c.detail, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                leadingContent = { Icon(Icons.AutoMirrored.Filled.ShowChart, null) },
+                                modifier = Modifier.clickable { onAdd(c.ref) },
+                            )
+                        }
                     }
                 }
             }

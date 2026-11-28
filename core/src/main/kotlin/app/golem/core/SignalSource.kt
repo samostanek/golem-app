@@ -26,3 +26,9 @@ class MemorySource(override val columns: List<String>, private val data: List<Li
         fun of(set: SeriesSet) = MemorySource(set.columns.map { it.name }, set.columns.map { it.samples })
     }
 }
+
+/** [inner] with values multiplied by [factor] (e.g. kA shown as A next to an A trace). */
+class ScaledSource(private val inner: SignalSource, private val factor: Float) : SignalSource by inner {
+    override suspend fun window(lo: Float, hi: Float, column: Int, n: Int): List<Sample> =
+        inner.window(lo, hi, column, n).map { Sample(it.t, it.v * factor) }
+}

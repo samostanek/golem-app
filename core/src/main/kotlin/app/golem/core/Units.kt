@@ -23,4 +23,12 @@ object Units {
         val unit = SUFFIXES[column.substring(i + 1)] ?: return column to null
         return column.substring(0, i) to unit
     }
+
+    private val PREFIXED = mapOf(
+        "kA" to ("A" to 1e3), "mA" to ("A" to 1e-3), "kV" to ("V" to 1e3), "mV" to ("V" to 1e-3),
+        "mT" to ("T" to 1e-3), "kW" to ("W" to 1e3), "mPa" to ("Pa" to 1e-3), "kHz" to ("Hz" to 1e3),
+    )
+
+    /** "kA" → ("A", 1000): the unit without its prefix and the factor to it; plain units → (unit, 1). */
+    fun base(unit: String): Pair<String, Double> = PREFIXED[unit] ?: (unit to 1.0)
 }
