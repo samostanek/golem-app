@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -138,14 +139,12 @@ fun ModuleScreen(n: Int, id: String, repo: ShotRepository, nav: Nav) {
                         items(m.parameters) { (k, v) ->
                             val q = m.quantity(k)
                             val points = EvidenceSeries.parseWaveform(v)?.size
-                            QuantityRow(
-                                q?.description?.let { "$k — $it" } ?: k,
-                                when {
-                                    points == null -> v + (q?.displayUnit?.let { " $it" } ?: "")
-                                    "wave:$k" in shown -> "$points set points, plotted above"
-                                    else -> "$points set points, plotted below"
-                                },
-                            )
+                            val value = when {
+                                points == null -> v + (q?.displayUnit?.let { " $it" } ?: "")
+                                "wave:$k" in shown -> "$points set points, plotted above"
+                                else -> "$points set points, plotted below"
+                            }
+                            if (q?.description != null) DescribedRow(k, value, q.description) else QuantityRow(k, value)
                         }
                     }
                     if (waveforms.isNotEmpty()) {
@@ -173,7 +172,7 @@ fun ModuleScreen(n: Int, id: String, repo: ShotRepository, nav: Nav) {
                     if (measured.isNotEmpty()) {
                         item { SectionTitle("Measured quantities") }
                         items(measured, key = { "q-" + it.name }) { q ->
-                            QuantityRow(q.name + (q.displayUnit?.let { " [$it]" } ?: ""), q.description ?: "")
+                            DescribedRow(q.name, q.displayUnit, q.description)
                         }
                     }
                     if (m.roles.isNotEmpty()) {
@@ -247,7 +246,8 @@ private fun LazyListScope.contentsSection(c: ModuleContents, nav: Nav, handler: 
         item { SectionTitle("Results") }
         items(c.results, key = { "res-" + it.file.path }) { r ->
             val unit = handler?.resultUnit(r.name) ?: r.quantity?.displayUnit
-            QuantityRow(r.quantity?.description?.let { "${r.name} — $it" } ?: r.name, r.value + (unit?.let { " $it" } ?: ""))
+            val value = r.value + (unit?.let { " $it" } ?: "")
+            r.quantity?.description?.let { DescribedRow(r.name, value, it) } ?: QuantityRow(r.name, value)
         }
     }
     figures(extraImages + c.images, nav)
@@ -280,6 +280,30 @@ private fun LazyListScope.figures(images: List<RemoteFile>, nav: Nav) {
                 }
             }
         }
+    }
+}
+
+/**
+ * A named value with a description: name and value on the first line, the description below
+ * across the full width (descriptions run to several sentences).
+ */
+@Composable
+private fun DescribedRow(name: String, value: String?, description: String?) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            if (!value.isNullOrBlank()) {
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.widthIn(max = 220.dp),
+                )
+            }
+        }
+        if (!description.isNullOrBlank()) Text(
+            description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 

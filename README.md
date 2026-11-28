@@ -150,7 +150,7 @@ cached afterwards.
 
 Three channels: **Session started**, **New shots**, **Module errors**. Each can be switched off in Settings. A shot counts
 as having module errors under the rules you pick there (`ErrorRule`):
-- a Conductor step failed (on by default);
+- a Conductor step failed, or a record nested in a step did (e.g. a scope capture that never triggered) (on by default);
 - a Python traceback appears in `jup-nb_stderr.log`;
 - the analysis folder has no results or signals. This rule can be noisy.
 

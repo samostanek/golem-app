@@ -91,4 +91,18 @@ class StabilizationTest {
         val us = EvidenceSeries.waveformMs(EvidenceSeries.parseWaveform("1000,0;65000,0")!!)
         assertEquals(65f, us.last().t, 1e-6f)
     }
+
+    @Test fun nestedFailuresAreStepErrors() {
+        // 54968: real_time_pid "armed", but its SignalLab scope capture failed (no acquisition.csv).
+        val raw = """{"evidence": {"modules": {"infrastructure.real_time_pid": {"collecting": {
+            "outcome": "armed",
+            "scope": {"outcome": "failed", "error": "HardwareError: No trigger reached STOP within 45 s."},
+            "stabilization_scope": {"outcome": "captured", "evidence": {"instrument_errors": []}}
+        }}}}}"""
+        val step = DischargeManifest.parse(raw)!!.phases(StabilizationReader.PID).single()
+        assertEquals(listOf("scope: HardwareError: No trigger reached STOP within 45 s."), step.errors)
+        assertEquals(ModuleStatus.FAILED, step.status)
+        // Records without nested failures are unchanged.
+        assertTrue(manifest(54976).phases(StabilizationReader.PID).all { it.errors.isEmpty() })
+    }
 }

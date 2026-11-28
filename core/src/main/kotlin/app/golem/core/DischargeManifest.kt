@@ -175,8 +175,18 @@ class DischargeManifest(val raw: JsonObject) {
             null
         }
 
-        /** Error texts recorded in a step: `error`, `errors` (object or list), `not_ready_because`. */
+        /**
+         * Error texts recorded in a step: `error`, `errors` (object or list), `not_ready_because`,
+         * and failures of records nested in it (e.g. `collecting.scope` of real_time_pid: the step
+         * "armed" while its scope capture failed), prefixed with their path.
+         */
         fun errorsOf(o: JsonObject): List<String> = buildList {
+            addAll(ownErrors(o))
+            o.arr("not_ready_because")?.forEach { add("not ready: ${display(it)}") }
+            nestedErrors(o, "", 0, this)
+        }
+
+        private fun ownErrors(o: JsonObject): List<String> = buildList {
             o.str("error")?.takeIf { it.isNotBlank() }?.let(::add)
             when (val e = o["errors"]) {
                 is JsonObject -> e.forEach { (k, v) -> add("$k: ${display(v)}") }
@@ -184,7 +194,25 @@ class DischargeManifest(val raw: JsonObject) {
                 is JsonPrimitive -> e.contentOrNull?.takeIf { it.isNotBlank() }?.let(::add)
                 else -> {}
             }
-            o.arr("not_ready_because")?.forEach { add("not ready: ${display(it)}") }
+        }
+
+        private fun failedOutcome(o: JsonObject): Boolean {
+            val outcome = o.str("outcome")?.lowercase().orEmpty()
+            return "fail" in outcome || "error" in outcome || outcome == "aborted" || "timeout" in outcome
+        }
+
+        private fun nestedErrors(o: JsonObject, path: String, depth: Int, out: MutableList<String>) {
+            if (depth >= 4) return
+            for ((k, v) in o) {
+                val child = v as? JsonObject ?: continue
+                val here = if (path.isEmpty()) k else "$path.$k"
+                val own = ownErrors(child)
+                when {
+                    own.isNotEmpty() -> own.forEach { out += "$here: $it" }
+                    failedOutcome(child) -> out += "$here: ${child.str("outcome")}"
+                }
+                nestedErrors(child, here, depth + 1, out)
+            }
         }
 
         fun statusOf(o: JsonObject, errors: List<String> = errorsOf(o)): ModuleStatus {

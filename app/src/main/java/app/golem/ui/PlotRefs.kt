@@ -93,7 +93,7 @@ private fun inMs(set: SeriesSet): Pair<SeriesSet, Boolean> {
 }
 
 /** One entry of the "overlay a signal" list. */
-class PlotCandidate(val ref: String, val title: String, val detail: String, val group: String)
+class PlotCandidate(val ref: String, val title: String, val detail: String, val group: String, val plotted: Boolean = false)
 
 /**
  * What can be overlaid on a plot of [refs]: every time trace of the module the plot belongs to
@@ -128,5 +128,8 @@ suspend fun plotCandidates(refs: List<String>, repo: ShotRepository): List<PlotC
     for (d in dirs) {
         repo.listing(d).orEmpty().filter { it.kind == FileKind.CSV }.forEach { out += PlotCandidate(d + it.name, it.name, d.substringAfter('/'), "Same folder") }
     }
-    return out.filter { PlotRef.base(it.ref) !in bases }.distinctBy { it.ref }
+    // Already on the plot: still listed (so the module's list is complete), but not addable.
+    return out.distinctBy { it.ref }.map { c ->
+        if (PlotRef.base(c.ref) in bases) PlotCandidate(c.ref, c.title, "already plotted", c.group, plotted = true) else c
+    }
 }

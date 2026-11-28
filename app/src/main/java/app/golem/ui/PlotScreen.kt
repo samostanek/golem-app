@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -237,7 +238,8 @@ private fun AddSignalDialog(paths: List<String>, repo: ShotRepository, onDismiss
                                 headlineContent = { Text(c.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 supportingContent = { Text(c.detail, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                                 leadingContent = { Icon(Icons.AutoMirrored.Filled.ShowChart, null) },
-                                modifier = Modifier.clickable { onAdd(c.ref) },
+                                modifier = Modifier.clickable(enabled = !c.plotted) { onAdd(c.ref) }
+                                    .let { if (c.plotted) it.alpha(0.5f) else it },
                             )
                         }
                     }
