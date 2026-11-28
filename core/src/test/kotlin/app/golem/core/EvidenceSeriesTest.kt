@@ -103,7 +103,7 @@ class EvidenceSeriesTest {
         assertTrue("infrastructure.capacitor_charging" !in byId)
         assertEquals("radial on, vertical on", byId.getValue(MachineSetupReader.POSITION_STAB).headline)
         assertEquals(
-            "Vertical waveform" to "−16 to 0 over 1–65 ms",
+            "Vertical waveform" to "−16 to 0 V over 1–65 ms",
             byId.getValue(MachineSetupReader.POSITION_STAB).details.last(),
         )
         assertEquals(listOf("DAS" to 0.0, "Bt" to 1000.0, "E_CD" to 1200.0), setup.trigger.map { it.name to it.delayUs })

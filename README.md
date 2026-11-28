@@ -13,6 +13,7 @@ Personal sideload build. The work is done in milestones:
 | M3 live | ✅ | Live monitor over SSH (status, discharge phase, event log, chamber charts, background operations, remote queue) with a fixed read-only command allowlist, jump host, host-key trust on first use, encrypted password; public `/live` fallback; Conductor log on shot and module pages |
 | M4 background | ✅ | Notifications for session started, every new shot and module errors (each switchable; error rules chosen in Settings); 15-minute background check; foreground watcher while a shift/session is open |
 | More modules | ✅ | Plots of the series Conductor records (e.g. capacitor charging, bank voltages, the DAS preview), programmed waveforms plotted with linear interpolation, Conductor's scope screenshots in Figures, a machine setup card (requested → reached) on the shot page |
+| Stabilization | ✅ | Own pages for current and position stabilization (waveforms in V over Ip and the plasma window, what each generator loaded) and the real-time PID (mode, Ki, setpoint plateau and tracking, FPGA bitstream, plasma current vs setpoint, actuator; full-resolution scope CSVs) |
 
 ## Layout
 
@@ -98,13 +99,16 @@ Also without per-module code, a module page shows:
   example one per bank disconnect) are listed as rows. Tap for the interactive plot with a chip per
   column.
 - **Programmed waveforms:** any string `"t,v;t,v;…"` in the settings or step records. Times are
-  taken as µs (as Conductor's `loaded.times_us` shows) and plotted in ms; values between set
+  taken as µs (as Conductor's `loaded.times_us` shows) unless the last one is under 1000, which
+  means ms (the real-time PID writes its setpoint that way); plotted in ms. Values between set
   points are interpolated linearly, so the cursor reads the programmed value at any time.
-- **Figures:** images Conductor saved for the module (e.g. a scope's `screenshot.bmp`).
+- **Figures:** images Conductor saved for the module (e.g. a scope's `screenshot.bmp`). Any step
+  key ending in `capture_file` or `screenshot` names a file (e.g. `stabilization_capture_file`).
 
 The shot page's **Machine setup** card reads the infrastructure modules: bank voltage requested →
-held (with the charge tolerance), the charger, working gas requested → before the shot, the
-stabilization switches and waveforms, and the trigger sequence on a time line. Fields that are
+held (with the charge tolerance), working gas requested → before the shot, the stabilization
+switches and waveforms (V), the real-time PID (setpoint plateau, Ki, tracking, bitstream), and the
+trigger sequence on a time line. Fields that are
 missing are left out, so older or newer records give fewer lines rather than errors.
 
 ## Data use

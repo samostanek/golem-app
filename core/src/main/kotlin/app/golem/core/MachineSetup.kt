@@ -35,9 +35,10 @@ object MachineSetupReader {
     const val TRIGGER = "infrastructure.triggering"
     const val CURRENT_STAB = "infrastructure.current_stabilization"
     const val POSITION_STAB = "infrastructure.position_stabilization"
+    const val REAL_TIME_PID = StabilizationReader.PID
 
     /** Modules this card covers, in display order. */
-    val MODULES = listOf(BT, CD, GAS, CURRENT_STAB, POSITION_STAB, TRIGGER)
+    val MODULES = listOf(BT, CD, GAS, CURRENT_STAB, POSITION_STAB, REAL_TIME_PID, TRIGGER)
 
     private val TRIGGER_NAMES = mapOf("das" to "DAS", "bt" to "Bt", "ecd" to "E_CD", "cd" to "E_CD", "gas" to "Gas", "preionization" to "Preionization")
 
@@ -52,6 +53,7 @@ object MachineSetupReader {
                 m, POSITION_STAB, "Position stabilization",
                 listOf("main_switch" to null, "radial_switch" to "radial", "vertical_switch" to "vertical"),
             )?.let(::add)
+            if (REAL_TIME_PID in ids) pid(m)?.let(::add)
         }
         val trigger = if (TRIGGER in ids) trigger(m) else emptyList()
         return MachineSetup(items, trigger, if (TRIGGER in ids) status(m, TRIGGER) else null)
@@ -122,9 +124,31 @@ object MachineSetupReader {
         val waves = EvidenceSeries.waveforms(m.phases(id), m.parameters(id))
         val details = waves.map { w ->
             val pts = w.columns.first().samples
-            w.title to "${num(pts.minOf { it.v }.toDouble())} to ${num(pts.maxOf { it.v }.toDouble())} over ${num(pts.first().t.toDouble())}–${num(pts.last().t.toDouble())} ms"
+            // The generator waveforms are in volts (Kepco supply control).
+            w.title to "${num(pts.minOf { it.v }.toDouble())} to ${num(pts.maxOf { it.v }.toDouble())} V over ${num(pts.first().t.toDouble())}–${num(pts.last().t.toDouble())} ms"
         }
         return SetupItem(id, title, status(m, id), headline, details)
+    }
+
+    /** The SignalLab current loop: setpoint plateau and Ki, or feed-forward only. */
+    private fun pid(m: DischargeManifest): SetupItem? {
+        val pid = StabilizationReader.pid(m) ?: return null
+        val ki = pid.ki?.let { "Ki ${num(it)}" }
+        val headline = when (pid.mode) {
+            RealTimePid.Mode.FEEDBACK, RealTimePid.Mode.FEEDBACK_AND_FEED_FORWARD -> listOfNotNull(
+                pid.plateau?.let { (v, a, b) -> "setpoint ${num(v.toDouble())} A, ${num(a.toDouble())}–${num(b.toDouble())} ms" } ?: "feedback",
+                if (pid.mode == RealTimePid.Mode.FEEDBACK_AND_FEED_FORWARD) "feed-forward" else null,
+                ki,
+            )
+            else -> listOfNotNull(pid.mode.label.lowercase(), ki)
+        }.joinToString(" · ")
+        val details = buildList {
+            pid.tracking?.let { add("Tracking on the plateau" to "mean ${num(it.meanErrorA.toDouble())} A off (${fmt(it.meanErrorPercent.toDouble(), 1)} %)") }
+            pid.bitstream?.let { b ->
+                add("FPGA bitstream" to listOfNotNull(b.version?.let { "v$it" }, when (b.matchesBoard) { true -> "matches board"; false -> "differs from board"; null -> null }, if (b.dirty == true) "dirty" else null).joinToString(" · "))
+            }
+        }
+        return SetupItem(REAL_TIME_PID, "Real-time PID", status(m, REAL_TIME_PID), headline, details)
     }
 
     /** Trigger outputs from the fired pulse plan, else from the requested delays. */

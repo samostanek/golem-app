@@ -59,7 +59,7 @@ data class SeriesSet(
  * Finds plottable series in a module's evidence and parameters, with no module-specific code:
  *  - arrays of at least [MIN_POINTS] objects with a time key ([TIME_KEYS]) and numeric fields,
  *    anywhere in a step record (nested objects and arrays included);
- *  - waveform strings `"t,v;t,v;…"` (times in µs, as Conductor's `loaded.times_us` shows),
+ *  - waveform strings `"t,v;t,v;…"` (times in µs, or in ms when short: see [waveformMs]),
  *    plotted in ms, resampled with linear interpolation between the set points.
  */
 object EvidenceSeries {
@@ -105,7 +105,7 @@ object EvidenceSeries {
         }
         for (p in phases) scan(p.fields, p.name, 0)
         return found.map { (value, key) ->
-            val points = parseWaveform(value)!!.map { Sample(it.t / 1000f, it.v) }
+            val points = waveformMs(parseWaveform(value)!!)
             SeriesSet(
                 id = "wave:$key",
                 title = ModuleCatalog.humanize(key),
@@ -115,6 +115,14 @@ object EvidenceSeries {
             )
         }
     }
+
+    /**
+     * Set points with times in ms. Conductor writes most waveforms in µs ("1000,0;…;65000,0", as
+     * `loaded.times_us` shows), but some in ms (real_time_pid: "0,0;4.5,1000;…;50,0"). A GOLEM
+     * shot lasts tens of ms, so a waveform whose last time is under 1000 is taken as ms.
+     */
+    fun waveformMs(points: List<Sample>): List<Sample> =
+        if (points.last().t < 1000f) points else points.map { Sample(it.t / 1000f, it.v) }
 
     private val WAVEFORM = Regex("""^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?(\s*;\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?)+\s*;?\s*$""")
 
@@ -160,8 +168,12 @@ object EvidenceSeries {
         if (depth > MAX_DEPTH) return
         when (e) {
             is JsonObject -> {
-                val here = (e["signal_units"] ?: e["units"]) as? JsonObject
-                e.forEach { (k, v) -> walk(v, path + k, depth + 1, here, out) }
+                val shared = (e["signal_units"] ?: e["units"]) as? JsonObject
+                e.forEach { (k, v) ->
+                    // "stabilization_samples" takes "stabilization_signal_units" before the shared ones.
+                    val own = if (k.endsWith("samples")) e[k.removeSuffix("samples") + "signal_units"] as? JsonObject else null
+                    walk(v, path + k, depth + 1, own ?: shared, out)
+                }
             }
             is JsonArray -> {
                 val set = records(e, path, units)

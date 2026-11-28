@@ -40,12 +40,12 @@ class ModuleContext(
  * handler is still fully browsable; a handler only adds cards and units.
  */
 interface ModuleHandler {
-    /** Analysis folder name (e.g. "BasicDiagnostics") this handler is for. */
-    val folder: String
+    /** Analysis folder name (e.g. "BasicDiagnostics") this handler is for; null if it has none. */
+    val folder: String? get() = null
     /** Conductor module id, if the module has one. */
     val conductorId: String? get() = null
 
-    fun matches(m: ModuleInfo): Boolean = m.folder == folder || (conductorId != null && m.id == conductorId)
+    fun matches(m: ModuleInfo): Boolean = (folder != null && m.folder == folder) || (conductorId != null && m.id == conductorId)
 
     /** Unit of a single-value result such as "Ip_max". */
     fun resultUnit(name: String): String? = null
@@ -62,14 +62,17 @@ interface ModuleHandler {
 val ModuleInfo.folder: String? get() = analysisDir?.trimEnd('/')?.substringAfterLast('/')
 
 object ModuleHandlers {
-    val all: List<ModuleHandler> = listOf(BasicDiagnosticsHandler, PlasmaDetectionHandler, InterferometryHandler)
+    val all: List<ModuleHandler> = listOf(
+        BasicDiagnosticsHandler, PlasmaDetectionHandler, InterferometryHandler,
+        CurrentStabilizationHandler, PositionStabilizationHandler, RealTimePidHandler,
+    )
 
     fun forModule(m: ModuleInfo): ModuleHandler? = all.firstOrNull { it.matches(m) }
 
     /** Unit of a signal file from its path, e.g. "55095/Diagnostics/BasicDiagnostics/Results/Ip.csv" → "kA". */
     fun signalUnit(path: String): String? {
         val segments = path.split('/')
-        return all.firstOrNull { it.folder in segments }?.signalUnit(segments.last())
+        return all.firstOrNull { h -> h.folder?.let { it in segments } == true }?.signalUnit(segments.last())
     }
 }
 

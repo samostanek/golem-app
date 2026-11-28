@@ -146,7 +146,10 @@ class DischargeManifest(val raw: JsonObject) {
         raw.obj("evidence")?.obj("modules")?.obj(id)?.values?.forEach { step ->
             val o = step as? JsonObject ?: return@forEach
             o.obj("files")?.forEach { (name, size) -> out[name] = size.str()?.toLongOrNull() }
-            for (key in FILE_KEYS) o.str(key)?.takeIf { it.isNotBlank() && '/' !in it }?.let { out.putIfAbsent(it, null) }
+            // "capture_file", "screenshot", and prefixed ones such as "stabilization_capture_file".
+            for (key in o.keys.filter { k -> FILE_KEY_ENDINGS.any { k.endsWith(it) } }) {
+                o.str(key)?.takeIf { it.isNotBlank() && '/' !in it }?.let { out.putIfAbsent(it, null) }
+            }
         }
         return out
     }
@@ -158,7 +161,7 @@ class DischargeManifest(val raw: JsonObject) {
         val PHASE_ORDER = listOf(
             "preparing", "arming", "executing", "ready_for_trigger", "firing", "collecting", "securing", "publishing",
         )
-        private val FILE_KEYS = listOf("capture_file", "screenshot")
+        private val FILE_KEY_ENDINGS = listOf("capture_file", "screenshot")
 
         fun parse(text: String): DischargeManifest? = try {
             (json.parseToJsonElement(text) as? JsonObject)?.let(::DischargeManifest)
